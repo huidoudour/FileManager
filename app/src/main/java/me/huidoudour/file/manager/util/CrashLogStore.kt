@@ -152,6 +152,7 @@ object CrashLogStore {
     }
 
     /** 分享崩溃报告（纯文本，避免完整 JSON 超出 Intent 传输上限） */
+    @Suppress("unused")
     fun share(context: Context, log: CrashLog) {
         try {
             val intent = Intent(Intent.ACTION_SEND).apply {

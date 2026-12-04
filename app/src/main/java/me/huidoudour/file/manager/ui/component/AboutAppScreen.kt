@@ -130,6 +130,7 @@ fun AboutAppScreen(onBack: () -> Unit) {
             ContributorRow(
                 name = stringResource(R.string.about_contributor_1),
                 githubUrl = "https://github.com/huidoudour",
+                iconRes = R.drawable.ic_butterfly,
                 onGitHubClick = { url ->
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
@@ -168,13 +169,16 @@ fun AboutAppScreen(onBack: () -> Unit) {
 }
 
 /**
- * 贡献者行 (GitHub 图标 + 用户名, 点击打开主页)
+ * 贡献者行 (图标 + 用户名, 点击打开主页)
+ *
+ * @param iconRes 行首图标, 默认 GitHub 图标 (huidoudour 使用蝴蝶图标)
  */
 @Composable
 private fun ContributorRow(
     name: String,
     githubUrl: String,
-    onGitHubClick: (String) -> Unit
+    onGitHubClick: (String) -> Unit,
+    iconRes: Int = R.drawable.ic_github
 ) {
     Row(
         modifier = Modifier
@@ -183,7 +187,7 @@ private fun ContributorRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_github),
+            painter = painterResource(iconRes),
             contentDescription = "GitHub",
             modifier = Modifier.size(24.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant
