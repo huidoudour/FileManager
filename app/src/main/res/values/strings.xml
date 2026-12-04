@@ -270,7 +270,7 @@
     <string name="keystore_generate_failed">生成失败: %1$s</string>
 
     <!-- 设置页 -->
-    <string name="settings">设置</string>
+    <string name="settings">应用设置</string>
     <string name="settings_title">设置</string>
     <string name="back">返回</string>
     <string name="sidebar_special_folders">侧栏快捷目录</string>
@@ -366,4 +366,56 @@
     <string name="crash_export">导出</string>
     <string name="crash_export_success">已导出到 %1$s</string>
     <string name="crash_export_failed">导出失败</string>
+
+    <!-- 页面导航 / 关于 (照搬 Dtool 的关于体系) -->
+    <string name="open_drawer">打开侧栏</string>
+    <string name="settings_section_about">关于</string>
+    <string name="drawer_section_app">应用</string>
+    <string name="settings_open_source_licenses">开源许可</string>
+    <string name="settings_open_source_licenses_desc">项目使用的开源库与许可协议</string>
+    <string name="developer_page_title">关于</string>
+    <string name="developer_page_menu">开发者页</string>
+    <string name="about_app_title">关于应用</string>
+    <string name="about_app_menu">关于应用</string>
+    <string name="about_hello">Hello World</string>
+    <string name="about_description">你保护世界，我保护你</string>
+    <string name="about_developer">亻尔女子，我是 huidoudour（慧兜兜）</string>
+    <string name="about_find_me">ω寻找我ω</string>
+    <string name="about_contributors_label">主要贡献者</string>
+    <string name="about_contributor_1">huidoudour（慧兜兜）</string>
+    <string name="about_contributor_2">2249807346</string>
+    <string name="badge_kotlin">Kotlin</string>
+    <string name="badge_compose">Jetpack Compose</string>
+    <string name="badge_gradle">Gradle</string>
+    <string name="badge_android_studio">Android Studio</string>
+
+    <!-- 开源许可 -->
+    <string name="license_name_compose">Jetpack Compose</string>
+    <string name="license_desc_compose">声明式 UI 框架（Compose UI、Runtime、Foundation、Animation）</string>
+    <string name="license_name_material3">Material 3</string>
+    <string name="license_desc_material3">Material Design 3 组件与图标库</string>
+    <string name="license_name_androidx">AndroidX 组件</string>
+    <string name="license_desc_androidx">Core KTX、Lifecycle、Activity、ProfileInstaller 等</string>
+    <string name="license_name_kotlin">Kotlin</string>
+    <string name="license_desc_kotlin">编程语言</string>
+    <string name="license_name_coroutines">Kotlin Coroutines</string>
+    <string name="license_desc_coroutines">协程库</string>
+    <string name="license_name_coil">Coil</string>
+    <string name="license_desc_coil">图片加载库（图片与视频帧缩略图）</string>
+    <string name="license_name_media3">Media3 / ExoPlayer</string>
+    <string name="license_desc_media3">音视频播放与后台播放服务</string>
+    <string name="license_name_sora">Sora Editor</string>
+    <string name="license_desc_sora">代码编辑器</string>
+    <string name="license_name_ffmpeg">FFmpeg-Kit</string>
+    <string name="license_desc_ffmpeg">音视频媒体信息探测</string>
+    <string name="license_name_apksig">apksig</string>
+    <string name="license_desc_apksig">APK 签名库</string>
+    <string name="license_name_acra">ACRA</string>
+    <string name="license_desc_acra">Java 崩溃采集</string>
+    <string name="license_name_xcrash">xCrash</string>
+    <string name="license_desc_xcrash">Native / ANR 崩溃采集</string>
+    <string name="license_name_sqlite">SQLite</string>
+    <string name="license_desc_sqlite">嵌入式数据库引擎</string>
+    <string name="license_name_dtool">DTool</string>
+    <string name="license_desc_dtool">UI 与交互参考项目 (Copyright (c) 2026 HuidouApps)</string>
 </resources>

@@ -25,8 +25,10 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Star
@@ -61,6 +63,17 @@ import java.io.File
 //  侧边栏抽屉 (MD3: 品牌渐变头部 + 分组标签 + 胶囊式导航项 + 底部版本信息)
 // =============================================================================
 
+/**
+ * 应用一级页面 (照搬 Dtool 的 DatabaseNavigation)。
+ * 抽屉包裹在所有页面外层，任何页面都可以右滑拉出侧栏。
+ */
+enum class AppPage {
+    FILES,
+    SETTINGS,
+    DEVELOPER,
+    ABOUT_APP
+}
+
 data class QuickDir(
     val id: String,
     @StringRes val labelRes: Int,
@@ -89,9 +102,12 @@ fun DrawerContent(
     currentPath: String,
     favorites: List<String>,
     hiddenQuickDirs: Set<String>,
+    currentPage: AppPage,
     onNavigate: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenDeveloper: () -> Unit,
+    onOpenAboutApp: () -> Unit
 ) {
     val allQuickDirs = remember { buildAllQuickDirs() }
     val quickDirs = allQuickDirs.filter { it.id !in hiddenQuickDirs && File(it.path).exists() }
@@ -177,7 +193,7 @@ fun DrawerContent(
                     DrawerItem(
                         icon = dir.icon,
                         title = stringResource(dir.labelRes),
-                        selected = currentPath == dir.path,
+                        selected = currentPage == AppPage.FILES && currentPath == dir.path,
                         onClick = { onNavigate(dir.path) }
                     )
                 }
@@ -204,7 +220,7 @@ fun DrawerContent(
                             DrawerItem(
                                 icon = Icons.Filled.Star,
                                 title = name,
-                                selected = currentPath == path,
+                                selected = currentPage == AppPage.FILES && currentPath == path,
                                 enabled = exists,
                                 iconTint = FileTintFolder,
                                 titleColor = if (exists) Color.Unspecified
@@ -226,12 +242,25 @@ fun DrawerContent(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // ---- 显示 (设置) ----
-                DrawerSectionLabel(R.string.section_display)
+                // ---- 应用分组 (应用设置 / 开发者页 / 关于应用, 不单独开块) ----
+                DrawerSectionLabel(R.string.drawer_section_app)
                 DrawerItem(
                     icon = Icons.Filled.Settings,
                     title = stringResource(R.string.settings),
+                    selected = currentPage == AppPage.SETTINGS,
                     onClick = onOpenSettings
+                )
+                DrawerItem(
+                    icon = Icons.Filled.Person,
+                    title = stringResource(R.string.developer_page_menu),
+                    selected = currentPage == AppPage.DEVELOPER,
+                    onClick = onOpenDeveloper
+                )
+                DrawerItem(
+                    icon = Icons.Filled.Info,
+                    title = stringResource(R.string.about_app_menu),
+                    selected = currentPage == AppPage.ABOUT_APP,
+                    onClick = onOpenAboutApp
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

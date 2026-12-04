@@ -223,7 +223,7 @@ fun FileListScreen(
     val canGoBack by viewModel.canGoBack.collectAsState()
     val canGoForward by viewModel.canGoForward.collectAsState()
 
-    var showSettings by remember { mutableStateOf(false) }
+    var currentPage by remember { mutableStateOf(AppPage.FILES) }
     var createDialogIsFolder by remember { mutableStateOf<Boolean?>(null) }
     var showNavigateToDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<FileItem?>(null) }
@@ -410,7 +410,8 @@ fun FileListScreen(
     // 根目录（或界面上没有可处理的返回动作）时，不要把返回事件拦下来：
     // 只有「应用内没有回调拦截返回」时，系统才会播放预测性返回动画
     // （窗口随手指缩小、并实时预览即将返回的调用方界面 / 主屏幕）。
-    val handleBackInternally = drawerState.isOpen || selectionMode || isSearchActive || canNavigateUp
+    val handleBackInternally = currentPage == AppPage.FILES &&
+        (drawerState.isOpen || selectionMode || isSearchActive || canNavigateUp)
 
     BackHandler(enabled = handleBackInternally) {
         when {
@@ -548,117 +549,147 @@ fun FileListScreen(
         )
     }
 
-    // 页面切换（主界面 ↔ 设置页）：完全照搬 Dtool 的 AnimatedContent 联动过渡,
-    // 旧页退场与新页入场同时进行 (滑动 + 淡入淡出 + 轻微缩放)。
-    // 设置页打开时按返回键先关闭设置页 (Dtool 同款 BackHandler 处理)
-    BackHandler(enabled = showSettings) { showSettings = false }
+    // 非主界面页面（设置页 / 开发者页 / 关于应用）按返回键先回到文件列表
+    // (Dtool 同款 BackHandler 处理)
+    BackHandler(enabled = currentPage != AppPage.FILES) { currentPage = AppPage.FILES }
 
-    // 防止深色模式下闪白的背景层 (照搬 Dtool)
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .onGloballyPositioned { rootOrigin = it.boundsInRoot().topLeft }
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        AnimatedContent(
-            targetState = showSettings,
-            transitionSpec = {
-                if (targetState) {
-                    // 前进（打开设置）: 设置页从右滑入 + 淡入 + 轻微缩放, 主界面左移 1/3 + 淡出 + 轻微缩放
-                    (
-                        slideInHorizontally(
-                            animationSpec = tween(durationMillis = 350, easing = LinearOutSlowInEasing),
-                            initialOffsetX = { fullWidth -> fullWidth }
-                        ) +
-                        fadeIn(
-                            animationSpec = tween(durationMillis = 350, delayMillis = 50)
-                        ) +
-                        scaleIn(
-                            animationSpec = tween(durationMillis = 350, easing = FastOutLinearInEasing),
-                            initialScale = 0.95f
-                        )
-                    ) togetherWith (
-                        slideOutHorizontally(
-                            animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-                            targetOffsetX = { fullWidth -> -fullWidth / 3 }
-                        ) +
-                        fadeOut(
-                            animationSpec = tween(durationMillis = 250)
-                        ) +
-                        scaleOut(
-                            animationSpec = tween(durationMillis = 350),
-                            targetScale = 0.95f
-                        )
-                    )
-                } else {
-                    // 后退（关闭设置）: 主界面从左滑入 + 淡入 + 轻微缩放, 设置页右移 1/3 + 淡出 + 轻微缩放
-                    (
-                        slideInHorizontally(
-                            animationSpec = tween(durationMillis = 350, easing = LinearOutSlowInEasing),
-                            initialOffsetX = { fullWidth -> -fullWidth }
-                        ) +
-                        fadeIn(
-                            animationSpec = tween(durationMillis = 350, delayMillis = 50)
-                        ) +
-                        scaleIn(
-                            animationSpec = tween(durationMillis = 350, easing = FastOutLinearInEasing),
-                            initialScale = 0.95f
-                        )
-                    ) togetherWith (
-                        slideOutHorizontally(
-                            animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
-                            targetOffsetX = { fullWidth -> fullWidth / 3 }
-                        ) +
-                        fadeOut(
-                            animationSpec = tween(durationMillis = 250)
-                        ) +
-                        scaleOut(
-                            animationSpec = tween(durationMillis = 350),
-                            targetScale = 0.95f
-                        )
-                    )
+    // 抽屉包裹所有页面 (完全照搬 Dtool): 任何页面都可以右滑拉出侧栏。
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !pickerMode && !saveMode &&
+            (currentPage != AppPage.FILES || drawerState.isOpen || (!selectionMode && !isSearchActive)),
+        drawerContent = {
+            DrawerContent(
+                currentPath = currentPath,
+                favorites = favorites,
+                hiddenQuickDirs = hiddenQuickDirs,
+                currentPage = currentPage,
+                onNavigate = { path ->
+                    scope.launch { drawerState.close() }
+                    viewModel.closeSearch()
+                    viewModel.clearSelection()
+                    viewModel.loadDirectory(path)
+                    currentPage = AppPage.FILES
+                },
+                onRemoveFavorite = { viewModel.toggleFavorite(it) },
+                onOpenSettings = {
+                    scope.launch { drawerState.close() }
+                    currentPage = AppPage.SETTINGS
+                },
+                onOpenDeveloper = {
+                    scope.launch { drawerState.close() }
+                    currentPage = AppPage.DEVELOPER
+                },
+                onOpenAboutApp = {
+                    scope.launch { drawerState.close() }
+                    currentPage = AppPage.ABOUT_APP
                 }
-            },
-            modifier = Modifier.fillMaxSize()
-        ) { settingsOpen ->
-            if (settingsOpen) {
-                // 设置页
-                SettingsScreen(
-                    hiddenQuickDirs = hiddenQuickDirs,
-                    themeMode = themeMode,
-                    showThumbnails = showThumbnails,
-                    showHidden = showHidden,
-                    onToggleQuickDir = { id, hidden -> viewModel.setQuickDirHidden(id, hidden) },
-                    onThemeModeChange = { viewModel.setThemeMode(it) },
-                    onShowThumbnailsChange = { viewModel.setShowThumbnails(it) },
-                    onShowHiddenChange = { viewModel.setShowHidden(it) },
-                    onBack = { showSettings = false }
-                )
-            } else {
-                // 主界面
-                ModalNavigationDrawer(
-                    drawerState = drawerState,
-                    gesturesEnabled = !pickerMode && !saveMode && (drawerState.isOpen || (!selectionMode && !isSearchActive)),
-                    drawerContent = {
-                        DrawerContent(
-                            currentPath = currentPath,
-                            favorites = favorites,
-                            hiddenQuickDirs = hiddenQuickDirs,
-                            onNavigate = { path ->
-                                scope.launch { drawerState.close() }
-                                viewModel.closeSearch()
-                                viewModel.clearSelection()
-                                viewModel.loadDirectory(path)
-                            },
-                            onRemoveFavorite = { viewModel.toggleFavorite(it) },
-                            onOpenSettings = {
-                                scope.launch { drawerState.close() }
-                                showSettings = true
-                            }
+            )
+        }
+    ) {
+        // 防止深色模式下闪白的背景层 (照搬 Dtool)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .onGloballyPositioned { rootOrigin = it.boundsInRoot().topLeft }
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            // 页面切换（文件列表 ↔ 设置页 / 开发者页 / 关于应用）：完全照搬 Dtool 的
+            // AnimatedContent 联动过渡, 旧页退场与新页入场同时进行 (滑动 + 淡入淡出 + 轻微缩放)。
+            AnimatedContent(
+                targetState = currentPage,
+                transitionSpec = {
+                    // 前进 / 后退判断 (照搬 Dtool):
+                    // 进入任何页面视为前进, 回到文件列表视为后退, 页面之间互切默认前进。
+                    val isForward = when {
+                        targetState == AppPage.FILES -> false
+                        initialState == AppPage.FILES -> true
+                        else -> true
+                    }
+                    if (isForward) {
+                        // 前进（进入页面）: 新页从右滑入 + 淡入 + 轻微缩放, 旧页左移 1/3 + 淡出 + 轻微缩放
+                        (
+                            slideInHorizontally(
+                                animationSpec = tween(durationMillis = 350, easing = LinearOutSlowInEasing),
+                                initialOffsetX = { fullWidth -> fullWidth }
+                            ) +
+                            fadeIn(
+                                animationSpec = tween(durationMillis = 350, delayMillis = 50)
+                            ) +
+                            scaleIn(
+                                animationSpec = tween(durationMillis = 350, easing = FastOutLinearInEasing),
+                                initialScale = 0.95f
+                            )
+                        ) togetherWith (
+                            slideOutHorizontally(
+                                animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+                                targetOffsetX = { fullWidth -> -fullWidth / 3 }
+                            ) +
+                            fadeOut(
+                                animationSpec = tween(durationMillis = 250)
+                            ) +
+                            scaleOut(
+                                animationSpec = tween(durationMillis = 350),
+                                targetScale = 0.95f
+                            )
+                        )
+                    } else {
+                        // 后退（回到文件列表）: 文件列表从左滑入 + 淡入 + 轻微缩放, 旧页右移 1/3 + 淡出 + 轻微缩放
+                        (
+                            slideInHorizontally(
+                                animationSpec = tween(durationMillis = 350, easing = LinearOutSlowInEasing),
+                                initialOffsetX = { fullWidth -> -fullWidth }
+                            ) +
+                            fadeIn(
+                                animationSpec = tween(durationMillis = 350, delayMillis = 50)
+                            ) +
+                            scaleIn(
+                                animationSpec = tween(durationMillis = 350, easing = FastOutLinearInEasing),
+                                initialScale = 0.95f
+                            )
+                        ) togetherWith (
+                            slideOutHorizontally(
+                                animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+                                targetOffsetX = { fullWidth -> fullWidth / 3 }
+                            ) +
+                            fadeOut(
+                                animationSpec = tween(durationMillis = 250)
+                            ) +
+                            scaleOut(
+                                animationSpec = tween(durationMillis = 350),
+                                targetScale = 0.95f
+                            )
                         )
                     }
-                ) {
-                    Scaffold(
+                },
+                modifier = Modifier.fillMaxSize()
+            ) { page ->
+                when (page) {
+                    // 设置页
+                    AppPage.SETTINGS -> SettingsScreen(
+                        hiddenQuickDirs = hiddenQuickDirs,
+                        themeMode = themeMode,
+                        showThumbnails = showThumbnails,
+                        showHidden = showHidden,
+                        onToggleQuickDir = { id, hidden -> viewModel.setQuickDirHidden(id, hidden) },
+                        onThemeModeChange = { viewModel.setThemeMode(it) },
+                        onShowThumbnailsChange = { viewModel.setShowThumbnails(it) },
+                        onShowHiddenChange = { viewModel.setShowHidden(it) },
+                        onOpenDrawer = { scope.launch { drawerState.open() } }
+                    )
+
+                    // 开发者页
+                    AppPage.DEVELOPER -> DeveloperScreen(
+                        onBack = { currentPage = AppPage.FILES }
+                    )
+
+                    // 关于应用
+                    AppPage.ABOUT_APP -> AboutAppScreen(
+                        onBack = { currentPage = AppPage.FILES }
+                    )
+
+                    // 文件列表主界面
+                    AppPage.FILES -> Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         topBar = {
                             when {
@@ -1112,17 +1143,23 @@ fun FileListScreen(
                     }
                 }
             }
+            // 进入文件夹的容器变换过渡层: 覆盖在整个界面之上,
+            // 卡片扩张 / 名称飘入面包屑 / 遮挡期间的目录切换都由它负责。
+            val folderTransform = folderOpenTransition
+            if (folderTransform != null) {
+                FolderOpenOverlay(
+                    start = folderTransform,
+                    progress = folderOpenProgress,
+                    containerOrigin = rootOrigin
+                )
+            }
         }
-        // 进入文件夹的容器变换过渡层: 覆盖在整个界面之上,
-        // 卡片扩张 / 名称飘入面包屑 / 遮挡期间的目录切换都由它负责。
-        val folderTransform = folderOpenTransition
-        if (folderTransform != null) {
-            FolderOpenOverlay(
-                start = folderTransform,
-                progress = folderOpenProgress,
-                containerOrigin = rootOrigin
-            )
-        }
+    }
+
+    // 抽屉打开时返回键优先关闭抽屉 (最后注册 = 最高优先级, Dtool 同款):
+    // 设置页子页面 / 多选 / 搜索都不抢抽屉的返回事件
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
     }
 }
 

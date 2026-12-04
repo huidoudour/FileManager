@@ -1,6 +1,20 @@
 package me.huidoudour.file.manager.ui.component
 
 import androidx.annotation.StringRes
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,14 +35,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
@@ -67,6 +82,13 @@ import me.huidoudour.file.manager.util.CrashLogStore
 import me.huidoudour.file.manager.viewmodel.ThemeMode
 import java.io.File
 
+/** 设置页内部的二级子页面 (与主页做 AnimatedContent 联动过渡) */
+private enum class SettingsSubPage {
+    HOME,
+    KEYSTORE,
+    LICENSES
+}
+
 /**
  * 设置页 — 侧栏快捷目录(子菜单对话框) + 外观(主题 / 缩略图 / 隐藏文件)
  *
@@ -78,7 +100,7 @@ import java.io.File
  * @param onThemeModeChange 切换主题模式
  * @param onShowThumbnailsChange 切换缩略图加载
  * @param onShowHiddenChange 切换隐藏文件显示
- * @param onBack 返回主界面
+ * @param onOpenDrawer 打开侧栏 (顶栏菜单按钮, 照搬 Dtool)
  */
 @Composable
 fun SettingsScreen(
@@ -90,29 +112,200 @@ fun SettingsScreen(
     onThemeModeChange: (ThemeMode) -> Unit,
     onShowThumbnailsChange: (Boolean) -> Unit,
     onShowHiddenChange: (Boolean) -> Unit,
-    onBack: () -> Unit
+    onOpenDrawer: () -> Unit
 ) {
     val quickDirs = remember { buildAllQuickDirs() }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showSidebarDialog by remember { mutableStateOf(false) }
-    var showKeystorePage by remember { mutableStateOf(false) }
+    var subPage by remember { mutableStateOf(SettingsSubPage.HOME) }
 
     val context = LocalContext.current
     var crashLogs by remember { mutableStateOf<List<CrashLogStore.CrashLog>>(emptyList()) }
     var showCrashLogsDialog by remember { mutableStateOf(false) }
     var selectedCrashLog by remember { mutableStateOf<CrashLogStore.CrashLog?>(null) }
 
+    // 子页面按返回键先回到设置主页 (逐级返回), 而不是直接回文件列表。
+    // 比文件列表层的页面返回 BackHandler 注册更晚, 因此优先级更高。
+    BackHandler(enabled = subPage != SettingsSubPage.HOME) {
+        subPage = SettingsSubPage.HOME
+    }
+
     // 读取崩溃日志涉及磁盘 I/O，放到后台线程避免阻塞设置页打开
     LaunchedEffect(Unit) {
         crashLogs = withContext(Dispatchers.IO) { CrashLogStore.list(context) }
     }
 
-    // 签名密钥管理子页面
-    if (showKeystorePage) {
-        KeystoreScreen(onBack = { showKeystorePage = false })
-        return
+    val settingsScrollState = rememberScrollState()
+
+    // 设置页 ↔ 子页面（签名密钥管理 / 开源许可）：沿用主界面↔设置页的 Dtool 同款
+    // AnimatedContent 联动过渡，旧页退场与新页入场同时进行。
+    AnimatedContent(
+        targetState = subPage,
+        transitionSpec = {
+            if (targetState != SettingsSubPage.HOME) {
+                // 前进（进入子页面）: 子页面从右滑入 + 淡入 + 轻微缩放, 设置页左移 1/3 + 淡出 + 轻微缩放
+                (
+                    slideInHorizontally(
+                        animationSpec = tween(durationMillis = 350, easing = LinearOutSlowInEasing),
+                        initialOffsetX = { fullWidth -> fullWidth }
+                    ) +
+                    fadeIn(
+                        animationSpec = tween(durationMillis = 350, delayMillis = 50)
+                    ) +
+                    scaleIn(
+                        animationSpec = tween(durationMillis = 350, easing = FastOutLinearInEasing),
+                        initialScale = 0.95f
+                    )
+                ) togetherWith (
+                    slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+                        targetOffsetX = { fullWidth -> -fullWidth / 3 }
+                    ) +
+                    fadeOut(
+                        animationSpec = tween(durationMillis = 250)
+                    ) +
+                    scaleOut(
+                        animationSpec = tween(durationMillis = 350),
+                        targetScale = 0.95f
+                    )
+                )
+            } else {
+                // 后退（返回设置页）: 设置页从左滑入 + 淡入 + 轻微缩放, 子页面右移 1/3 + 淡出 + 轻微缩放
+                (
+                    slideInHorizontally(
+                        animationSpec = tween(durationMillis = 350, easing = LinearOutSlowInEasing),
+                        initialOffsetX = { fullWidth -> -fullWidth }
+                    ) +
+                    fadeIn(
+                        animationSpec = tween(durationMillis = 350, delayMillis = 50)
+                    ) +
+                    scaleIn(
+                        animationSpec = tween(durationMillis = 350, easing = FastOutLinearInEasing),
+                        initialScale = 0.95f
+                    )
+                ) togetherWith (
+                    slideOutHorizontally(
+                        animationSpec = tween(durationMillis = 350, easing = FastOutSlowInEasing),
+                        targetOffsetX = { fullWidth -> fullWidth / 3 }
+                    ) +
+                    fadeOut(
+                        animationSpec = tween(durationMillis = 250)
+                    ) +
+                    scaleOut(
+                        animationSpec = tween(durationMillis = 350),
+                        targetScale = 0.95f
+                    )
+                )
+            }
+        },
+        modifier = Modifier.fillMaxSize()
+    ) { page ->
+        when (page) {
+            // 签名密钥管理子页面
+            SettingsSubPage.KEYSTORE -> KeystoreScreen(
+                onBack = { subPage = SettingsSubPage.HOME }
+            )
+
+            // 开源许可子页面
+            SettingsSubPage.LICENSES -> OpenSourceLicensesScreen(
+                onBack = { subPage = SettingsSubPage.HOME }
+            )
+
+            // 设置主页
+            SettingsSubPage.HOME -> SettingsHomePage(
+                themeMode = themeMode,
+                showThumbnails = showThumbnails,
+                showHidden = showHidden,
+                crashLogCount = crashLogs.size,
+                scrollState = settingsScrollState,
+                onShowThumbnailsChange = onShowThumbnailsChange,
+                onShowHiddenChange = onShowHiddenChange,
+                onOpenThemeDialog = { showThemeDialog = true },
+                onOpenSidebarDialog = { showSidebarDialog = true },
+                onOpenKeystore = { subPage = SettingsSubPage.KEYSTORE },
+                onOpenLicenses = { subPage = SettingsSubPage.LICENSES },
+                onOpenCrashLogs = { showCrashLogsDialog = true },
+                onOpenDrawer = onOpenDrawer
+            )
+        }
     }
 
+    if (showThemeDialog) {
+        ThemeModeDialog(
+            current = themeMode,
+            onSelect = {
+                onThemeModeChange(it)
+                showThemeDialog = false
+            },
+            onDismiss = { showThemeDialog = false }
+        )
+    }
+
+    if (showSidebarDialog) {
+        SidebarDirsDialog(
+            quickDirs = quickDirs,
+            hiddenQuickDirs = hiddenQuickDirs,
+            onToggleQuickDir = onToggleQuickDir,
+            onDismiss = { showSidebarDialog = false }
+        )
+    }
+
+    if (showCrashLogsDialog) {
+        CrashLogListDialog(
+            logs = crashLogs,
+            onSelect = { selectedCrashLog = it },
+            onDelete = { log ->
+                if (CrashLogStore.delete(log)) {
+                    crashLogs = crashLogs.filterNot {
+                        it.file.absolutePath == log.file.absolutePath
+                    }
+                }
+            },
+            onClearAll = {
+                CrashLogStore.clear(context)
+                crashLogs = emptyList()
+                showCrashLogsDialog = false
+            },
+            onDismiss = { showCrashLogsDialog = false }
+        )
+    }
+
+    selectedCrashLog?.let { log ->
+        CrashReportDialog(
+            log = log,
+            onDelete = {
+                if (CrashLogStore.delete(log)) {
+                    crashLogs = crashLogs.filterNot {
+                        it.file.absolutePath == log.file.absolutePath
+                    }
+                }
+                selectedCrashLog = null
+            },
+            onDismiss = { selectedCrashLog = null }
+        )
+    }
+}
+
+/**
+ * 设置主页 — 子页面（签名密钥管理 / 开源许可）未打开时显示。
+ * 拆分为独立 Composable 以便与子页面做 AnimatedContent 联动过渡。
+ */
+@Composable
+private fun SettingsHomePage(
+    themeMode: ThemeMode,
+    showThumbnails: Boolean,
+    showHidden: Boolean,
+    crashLogCount: Int,
+    scrollState: ScrollState,
+    onShowThumbnailsChange: (Boolean) -> Unit,
+    onShowHiddenChange: (Boolean) -> Unit,
+    onOpenThemeDialog: () -> Unit,
+    onOpenSidebarDialog: () -> Unit,
+    onOpenKeystore: () -> Unit,
+    onOpenLicenses: () -> Unit,
+    onOpenCrashLogs: () -> Unit,
+    onOpenDrawer: () -> Unit
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -124,10 +317,11 @@ fun SettingsScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    // 菜单按钮 (照搬 Dtool: 任意页面均可拉出侧栏)
+                    IconButton(onClick = onOpenDrawer) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.back)
+                            imageVector = Icons.Filled.Menu,
+                            contentDescription = stringResource(R.string.open_drawer)
                         )
                     }
                 },
@@ -141,7 +335,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
         ) {
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -150,7 +344,7 @@ fun SettingsScreen(
                     icon = Icons.AutoMirrored.Filled.ViewSidebar,
                     title = stringResource(R.string.sidebar_special_folders),
                     subtitle = stringResource(R.string.settings_sidebar_dirs_desc),
-                    onClick = { showSidebarDialog = true },
+                    onClick = onOpenSidebarDialog,
                     showDivider = false,
                     trailing = { ChevronTrailing() }
                 )
@@ -161,7 +355,7 @@ fun SettingsScreen(
                     icon = Icons.Filled.DarkMode,
                     title = stringResource(R.string.settings_theme_mode),
                     subtitle = stringResource(themeModeLabelRes(themeMode)),
-                    onClick = { showThemeDialog = true },
+                    onClick = onOpenThemeDialog,
                     trailing = { ChevronTrailing() }
                 )
                 SettingsItem(
@@ -196,7 +390,7 @@ fun SettingsScreen(
                     icon = Icons.Filled.VpnKey,
                     title = stringResource(R.string.settings_keystore_manager),
                     subtitle = stringResource(R.string.settings_keystore_manager_desc),
-                    onClick = { showKeystorePage = true },
+                    onClick = onOpenKeystore,
                     showDivider = false,
                     trailing = { ChevronTrailing() }
                 )
@@ -206,72 +400,28 @@ fun SettingsScreen(
                 SettingsItem(
                     icon = Icons.Filled.BugReport,
                     title = stringResource(R.string.crash_logs_title),
-                    subtitle = if (crashLogs.isEmpty()) {
+                    subtitle = if (crashLogCount == 0) {
                         stringResource(R.string.crash_none)
                     } else {
-                        stringResource(R.string.crash_settings_desc_count, crashLogs.size)
+                        stringResource(R.string.crash_settings_desc_count, crashLogCount)
                     },
-                    onClick = { showCrashLogsDialog = true },
+                    onClick = onOpenCrashLogs,
+                    showDivider = false,
+                    trailing = { ChevronTrailing() }
+                )
+            }
+
+            SettingsSection(R.string.settings_section_about) {
+                SettingsItem(
+                    icon = Icons.Filled.Code,
+                    title = stringResource(R.string.settings_open_source_licenses),
+                    subtitle = stringResource(R.string.settings_open_source_licenses_desc),
+                    onClick = onOpenLicenses,
                     showDivider = false,
                     trailing = { ChevronTrailing() }
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
-        }
-
-        if (showThemeDialog) {
-            ThemeModeDialog(
-                current = themeMode,
-                onSelect = {
-                    onThemeModeChange(it)
-                    showThemeDialog = false
-                },
-                onDismiss = { showThemeDialog = false }
-            )
-        }
-
-        if (showSidebarDialog) {
-            SidebarDirsDialog(
-                quickDirs = quickDirs,
-                hiddenQuickDirs = hiddenQuickDirs,
-                onToggleQuickDir = onToggleQuickDir,
-                onDismiss = { showSidebarDialog = false }
-            )
-        }
-
-        if (showCrashLogsDialog) {
-            CrashLogListDialog(
-                logs = crashLogs,
-                onSelect = { selectedCrashLog = it },
-                onDelete = { log ->
-                    if (CrashLogStore.delete(log)) {
-                        crashLogs = crashLogs.filterNot {
-                            it.file.absolutePath == log.file.absolutePath
-                        }
-                    }
-                },
-                onClearAll = {
-                    CrashLogStore.clear(context)
-                    crashLogs = emptyList()
-                    showCrashLogsDialog = false
-                },
-                onDismiss = { showCrashLogsDialog = false }
-            )
-        }
-
-        selectedCrashLog?.let { log ->
-            CrashReportDialog(
-                log = log,
-                onDelete = {
-                    if (CrashLogStore.delete(log)) {
-                        crashLogs = crashLogs.filterNot {
-                            it.file.absolutePath == log.file.absolutePath
-                        }
-                    }
-                    selectedCrashLog = null
-                },
-                onDismiss = { selectedCrashLog = null }
-            )
         }
     }
 }
