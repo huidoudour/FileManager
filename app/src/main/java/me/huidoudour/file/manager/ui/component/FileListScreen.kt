@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -110,7 +111,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -241,6 +244,9 @@ fun FileListScreen(
     // 目录切换动画的退场快照：保存最近浏览目录的条目列表，
     // 过渡期间旧页面仍渲染自己的内容，避免新旧页面显示同一份列表。
     val directorySnapshots = remember { linkedMapOf<String, List<FileItem>>() }
+    // 目录列表的滚动位置记忆: 目录路径 -> 离开时的位置。
+    // 返回已浏览过的目录时恢复离开时的位置, 首次进入的目录仍从顶部开始。
+    val listScrollMemory = remember { mutableMapOf<String, ListScrollMemory>() }
     var lastSnapshotPath by remember { mutableStateOf(currentPath) }
     SideEffect {
         directorySnapshots[currentPath] = displayedFiles
@@ -878,6 +884,60 @@ fun FileListScreen(
                                 val pageIsCurrent = pagePath == currentPath
                                 val pageSearching = searching && pageIsCurrent
 
+                                // 每个目录页拥有独立的列表状态: 有记忆时按记忆位置初始化,
+                                // 新目录从顶部开始。
+                                val pageListState = remember(pagePath) {
+                                    val memory = listScrollMemory[pagePath]
+                                    if (memory != null) {
+                                        LazyListState(
+                                            firstVisibleItemIndex = memory.index
+                                                .coerceAtMost(maxOf(pageFiles.lastIndex, 0)),
+                                            firstVisibleItemScrollOffset = memory.offset
+                                        )
+                                    } else {
+                                        LazyListState()
+                                    }
+                                }
+                                // 实时记录该页当前滚动位置 (以文件路径为锚点, 条目增删后仍能定位)
+                                val latestPageFiles by rememberUpdatedState(pageFiles)
+                                LaunchedEffect(pagePath, pageListState) {
+                                    snapshotFlow {
+                                        pageListState.firstVisibleItemIndex to
+                                            pageListState.firstVisibleItemScrollOffset
+                                    }.collect { (index, offset) ->
+                                        listScrollMemory[pagePath] = ListScrollMemory(
+                                            index = index,
+                                            offset = offset,
+                                            anchorPath = latestPageFiles.getOrNull(index)?.path
+                                        )
+                                    }
+                                }
+                                // 页面首次拿到条目后按锚点校正一次位置:
+                                // 初始状态可能因条目未就绪被 clamp, 或记忆索引因增删失效。
+                                var scrollRestorePending by remember(pagePath) {
+                                    mutableStateOf(listScrollMemory[pagePath] != null)
+                                }
+                                LaunchedEffect(pagePath, pageFiles) {
+                                    if (!scrollRestorePending || pagePath != currentPath) {
+                                        return@LaunchedEffect
+                                    }
+                                    if (pageFiles.isEmpty()) return@LaunchedEffect
+                                    scrollRestorePending = false
+                                    val memory = listScrollMemory[pagePath] ?: return@LaunchedEffect
+                                    val anchorIndex = memory.anchorPath
+                                        ?.let { anchor ->
+                                            pageFiles.indexOfFirst { it.path == anchor }
+                                        }
+                                        ?: -1
+                                    when {
+                                        anchorIndex >= 0 &&
+                                            anchorIndex != pageListState.firstVisibleItemIndex ->
+                                            pageListState.scrollToItem(anchorIndex, memory.offset)
+                                        anchorIndex < 0 && memory.index > pageFiles.lastIndex ->
+                                            pageListState.scrollToItem(pageFiles.lastIndex, 0)
+                                    }
+                                }
+
                                 when {
                                     pageIsCurrent && isLoading && !pageSearching && pageFiles.isEmpty() -> {
                                         RefreshableCenter {
@@ -907,6 +967,7 @@ fun FileListScreen(
                                     else -> {
                                         LazyColumn(
                                             modifier = Modifier.fillMaxSize(),
+                                            state = pageListState,
                                             contentPadding = PaddingValues(
                                                 top = 4.dp,
                                                 bottom = if (fabVisible) 88.dp else 8.dp
@@ -1067,6 +1128,19 @@ fun FileListScreen(
 
 /** 目录切换快照最多保留的目录数量，避免长时间浏览后快照无限增长。 */
 private const val DIRECTORY_SNAPSHOT_LIMIT = 12
+
+/**
+ * 目录列表的滚动位置记忆。
+ *
+ * @param index 首个可见条目索引
+ * @param offset 首个可见条目的像素偏移
+ * @param anchorPath 首个可见条目的文件路径 (条目增删后据此重新对齐)
+ */
+private data class ListScrollMemory(
+    val index: Int,
+    val offset: Int,
+    val anchorPath: String?
+)
 
 
 // =============================================================================

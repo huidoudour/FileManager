@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,7 +58,7 @@ import me.huidoudour.file.manager.viewmodel.FileManagerViewModel
 import java.io.File
 
 // =============================================================================
-//  侧边栏抽屉 (MD3: 品牌渐变头部 + 分组标签 + 胶囊式导航项 + 底部版本胶囊)
+//  侧边栏抽屉 (MD3: 品牌渐变头部 + 分组标签 + 胶囊式导航项 + 底部版本信息)
 // =============================================================================
 
 data class QuickDir(
@@ -98,13 +97,13 @@ fun DrawerContent(
     val quickDirs = allQuickDirs.filter { it.id !in hiddenQuickDirs && File(it.path).exists() }
 
     val context = LocalContext.current
-    // 完整版本信息: 版本名 (versionName) + 版本号 (versionCode)
+    // 版本信息: 版本名 (versionName) + 版本号 (versionCode)
     val versionLabel = remember {
         try {
             val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            "FileManager v${info.versionName ?: "1.0"} (${info.longVersionCode})"
+            "v${info.versionName ?: "1.0"} (${info.longVersionCode})"
         } catch (_: Exception) {
-            "FileManager v1.0"
+            "v1.0"
         }
     }
 
@@ -238,7 +237,7 @@ fun DrawerContent(
                 Spacer(modifier = Modifier.height(8.dp))
             }
 
-            // ---- Footer: 版本信息胶囊 ----
+            // ---- Footer: 版本信息 ----
             DrawerDivider()
             Box(
                 modifier = Modifier
@@ -249,11 +248,7 @@ fun DrawerContent(
                 Text(
                     text = versionLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
