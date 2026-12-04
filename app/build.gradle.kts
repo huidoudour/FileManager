@@ -7,10 +7,9 @@ plugins {
     alias(libs.plugins.baselineprofile)
 }
 
-// ── Git 版本控制 ──
 val backVersionCode = 129
 val baseVersionCode = 11
-val baseVersionName = "26.11.28"
+val baseVersionName = "26.12.01"
 
 fun Project.gitCommitCount(): Int = try {
     providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
@@ -36,6 +35,7 @@ android {
             minorApiLevel = 2
         }
     }
+
     defaultConfig {
         applicationId = namespace
         minSdk = 28
@@ -44,13 +44,15 @@ android {
         versionName = appVersionName
 
         ndk {
-            abiFilters += setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            abiFilters += setOf( "arm64-v8a" , "x86_64" )
         }
     }
+
     val useSignKey = rootProject.hasProperty("storeFile") &&
             rootProject.hasProperty("storePassword") &&
             rootProject.hasProperty("keyAlias") &&
             rootProject.hasProperty("keyPassword")
+
     signingConfigs {
         if (useSignKey) {
             create("sign_key") {
@@ -65,6 +67,7 @@ android {
             }
         }
     }
+
     buildTypes {
         debug {
             signingConfig = if (useSignKey) {
@@ -87,17 +90,14 @@ android {
             }
         }
     }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
-    }
+
     buildFeatures {
         compose = true
         buildConfig = true
     }
+
     packaging {
         resources {
-            // apksig 等 JVM 库自带的多版本/协议文件对 Android 无意义，避免打包冲突
             excludes += setOf(
                 "META-INF/LICENSE*",
                 "META-INF/NOTICE*",
@@ -105,8 +105,6 @@ android {
             )
         }
         jniLibs {
-            // armeabi-v7a 仅保留基础版 so，排除 NEON 双份实现以减小 APK 体积；
-            // 运行时 NEON 加载失败会由 NativeLoader 自动回退到基础版。
             excludes += setOf(
                 "lib/armeabi-v7a/libavcodec_neon.so",
                 "lib/armeabi-v7a/libavdevice_neon.so",
@@ -119,6 +117,12 @@ android {
             )
         }
     }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
     lint {
         warningsAsErrors = false
         abortOnError = true

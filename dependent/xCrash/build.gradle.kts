@@ -15,7 +15,7 @@ android {
     defaultConfig {
         minSdk = 28
         ndk {
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            abiFilters += listOf( "arm64-v8a" , "x86_64" )
         }
         consumerProguardFiles("proguard-rules.pro")
 
@@ -51,8 +51,8 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
 
     lint {

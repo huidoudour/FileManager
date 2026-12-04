@@ -15,11 +15,8 @@ android {
 
     defaultConfig {
         minSdk = 28
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        ndk { 
-            // Building with NDK_DEBUG=1 for mips crashes the compiler in ndk 14. 
-            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+        ndk {
+            abiFilters += listOf( "arm64-v8a" , "x86_64" )
         }
     }
 
@@ -37,19 +34,20 @@ android {
         }
     }
 
-    //sourceSets.main.jni.srcDirs = [] //disable automatic ndk-build call
     externalNativeBuild {
         ndkBuild {
             path = file("src/main/jni/Android.mk")
         }
     }
 
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+    }
+
     lint {
-        // 将警告视为警告,不要作为错误
         warningsAsErrors = false
-        // 出现错误时终止构建
         abortOnError = true
-        // 禁用某些检查
         disable += setOf(
             "HardcodedText",           // 允许硬编码文本(调试阶段)
             "SetTextI18n",             // 允许文本拼接
@@ -66,15 +64,4 @@ android {
             "NewerVersionAvailable"    // 不强制更新到最新版本
         )
     }
-
-    useLibrary("android.test.base") // for android.test.AndroidTestCase
-    useLibrary("android.test.runner") // for android.test.MoreAsserts
-}
-
-dependencies {
-    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.jar"))))
-    androidTestImplementation("androidx.annotation:annotation:1.11.0")
-    androidTestImplementation("androidx.test.ext:junit:1.3.0")
-    androidTestImplementation("androidx.test:rules:1.7.0")
-    testImplementation("junit:junit:4.13.2")
 }
