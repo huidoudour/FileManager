@@ -305,7 +305,7 @@ fun FileItemRow(
                         fallback = painterResource(iconRes)
                     )
                 }
-                // 类型图标: 40dp 圆形淡色底 + 22dp 彩色矢量图标
+                // 类型图标: 40dp 圆形淡色底 + 26dp 彩色矢量图标
                 else -> {
                     Box(
                         modifier = Modifier
@@ -317,7 +317,7 @@ fun FileItemRow(
                         Icon(
                             painter = painterResource(iconRes),
                             contentDescription = stringResource(category.labelRes),
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(26.dp),
                             tint = tint
                         )
                     }

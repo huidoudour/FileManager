@@ -134,6 +134,8 @@ object FileTypeUtil {
         file.isDirectory -> AppIcons.fileDirectory
         else -> when (file.extension.lowercase()) {
             in apkExtensions -> AppIcons.fileApk
+            // zip 单独使用 ZIP 字样图标, 其余压缩包仍用通用压缩图标
+            "zip" -> AppIcons.fileZip
             in archiveExtensions -> AppIcons.fileArchive
             in audioExtensions -> AppIcons.fileAudio
             in videoExtensions -> AppIcons.fileVideo

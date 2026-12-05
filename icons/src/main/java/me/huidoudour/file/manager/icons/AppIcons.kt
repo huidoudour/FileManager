@@ -47,4 +47,5 @@ object AppIcons {
     val fileText = R.drawable.file_icon_text
     val fileVideo = R.drawable.file_icon_video
     val fileWord = R.drawable.file_icon_word
+    val fileZip = R.drawable.file_icon_zip
 }
