@@ -142,6 +142,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.huidoudour.file.manager.R
+import me.huidoudour.file.manager.icons.AppIcons
 import me.huidoudour.file.manager.model.FileItem
 import me.huidoudour.file.manager.ui.theme.FileTintFolder
 import me.huidoudour.file.manager.util.FileCategory
@@ -2069,7 +2070,7 @@ private fun EmptyPlaceholder(text: String, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
-            painter = painterResource(R.drawable.empty_icon_240dp),
+            painter = painterResource(AppIcons.empty),
             contentDescription = null,
             modifier = Modifier.size(240.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant

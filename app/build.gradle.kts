@@ -187,6 +187,8 @@ dependencies {
     implementation(libs.sora.editor)
     implementation(project(":dependent:xCrash"))
     implementation(project(":dependent:SQLite"))
+    // 图标资源集中管理模块 (非 launcher 图标全部存放于此)
+    implementation(project(":icons"))
 
     // aar 目录下所有本地 AAR 仅用于 debug 构建，目录不存在或为空时跳过
     val localAarDir = file("aar")

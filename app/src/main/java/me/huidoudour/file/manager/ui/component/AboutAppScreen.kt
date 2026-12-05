@@ -41,6 +41,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.huidoudour.file.manager.R
+import me.huidoudour.file.manager.icons.AppIcons
 
 /**
  * 关于应用页 — 照搬 Dtool 的 AboutAppScreen:
@@ -130,7 +131,7 @@ fun AboutAppScreen(onBack: () -> Unit) {
             ContributorRow(
                 name = stringResource(R.string.about_contributor_1),
                 githubUrl = "https://github.com/huidoudour",
-                iconRes = R.drawable.ic_butterfly,
+                iconRes = AppIcons.butterfly,
                 onGitHubClick = { url ->
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
@@ -141,25 +142,25 @@ fun AboutAppScreen(onBack: () -> Unit) {
 
             // ── 技术徽标 (Kotlin → Gradle → Android Studio → Jetpack Compose) ──
             TechBadge(
-                iconRes = R.drawable.ic_kotlin,
+                iconRes = AppIcons.kotlin,
                 contentDescription = stringResource(R.string.badge_kotlin),
                 name = stringResource(R.string.badge_kotlin),
                 nameColor = Color(0xFF7F52FF)
             )
             TechBadge(
-                iconRes = R.drawable.ic_gradle,
+                iconRes = AppIcons.gradle,
                 contentDescription = stringResource(R.string.badge_gradle),
                 name = stringResource(R.string.badge_gradle),
                 nameColor = Color(0xFF02303A)
             )
             TechBadge(
-                iconRes = R.drawable.ic_android_studio,
+                iconRes = AppIcons.androidStudio,
                 contentDescription = stringResource(R.string.badge_android_studio),
                 name = stringResource(R.string.badge_android_studio),
                 nameColor = Color(0xFF3DDC84)
             )
             TechBadge(
-                iconRes = R.drawable.ic_compose,
+                iconRes = AppIcons.compose,
                 contentDescription = stringResource(R.string.badge_compose),
                 name = stringResource(R.string.badge_compose),
                 nameColor = Color(0xFF4285F4)
@@ -178,7 +179,7 @@ private fun ContributorRow(
     name: String,
     githubUrl: String,
     onGitHubClick: (String) -> Unit,
-    iconRes: Int = R.drawable.ic_github
+    iconRes: Int = AppIcons.github
 ) {
     Row(
         modifier = Modifier

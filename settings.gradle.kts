@@ -25,6 +25,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "FileManager"
 include(":app")
+include(":icons")
 include(":baseline")
 include(":dependent:SQLite")
 include(":dependent:xCrash")
