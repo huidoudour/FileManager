@@ -33,6 +33,7 @@
 
 - [MaterialFiles](https://github.com/zhanghai/MaterialFiles) — UI&功能设计参考
 - [MT 管理器](https://mt2.cn/) — UI 风格参考
+- [Libchecker](https://github.com/LibChecker/LibChecker) — 图标文件搬用
 - [xCrash](https://github.com/iqiyi/xCrash) — 源码使用
 - [SQLite3](https://github.com/sqlite/sqlite) — 源码使用
 - [Sora Editor](https://github.com/Rosemoe/sora-editor) — 大文件文本编辑器（LGPL-2.1）

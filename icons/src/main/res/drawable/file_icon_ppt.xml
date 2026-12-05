@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PPT 演示 (ppt/pptx): 线条风格 — 折角纸 + PPT 字样 (FileManager 原创) -->
+<vector
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/black"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M6 3h9l5 5v11c0 1.1-0.9 2-2 2H6c-1.1 0-2-0.9-2-2V5c0-1.1 0.9-2 2-2zM15 3v5h5M5.9 16.5V11.5h0.75a1.5 1.5 0 0 1 0 3H5.9M10.9 16.5V11.5h0.75a1.5 1.5 0 0 1 0 3H10.9M15.9 11.5h2.25M17.025 11.5v5" />
+</vector>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- APK 安装包: 线条风格 — 安卓机器人头 (FileManager 原创) -->
+<vector
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/black"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M6 17a6 6 0 0 1 12 0zM9 11.2L7.5 8.2M15 11.2L16.5 8.2M9.5 14v0.6M14.5 14v0.6" />
+</vector>

@@ -23,26 +23,28 @@ FileManager：使用 Kotlin + Jetpack Compose 编写的轻量级 Android 文件�
 
 ```
 FileManager/
-├── app/                      主应用模块
-│   ├── libs/ffmpeg-kit.aar   本地 FFmpeg AAR（媒体探测）
-│   ├── aar/                  可选本地 AAR 目录，存在时自动打入
-│   └── src/main/             AndroidManifest、assets、res、keepRules
+├── app/                            主应用模块
+│   ├── libs/ffmpeg-kit.aar         本地 FFmpeg AAR（媒体探测）
+│   ├── aar/                        可选本地 AAR 目录，存在时自动打入
+│   └── src/main/                   AndroidManifest、assets、res、keepRules
 │       └── java/me/huidoudour/file/manager/
-│           ├── MainActivity.kt / FileManagerApp.kt   入口与 Application（ACRA 初始化）
-│           ├── model/        FileItem 数据模型
-│           ├── viewmodel/    FileManagerViewModel（唯一 ViewModel）
-│           ├── ui/component/ 主界面、设置、抽屉、预览/编辑/签名/崩溃对话框
-│           ├── ui/theme/     Material 3 主题
-│           ├── util/         排序、类型、文件操作、媒体探测、崩溃日志、FileProvider
-│           ├── signing/      APK 签名
-│           └── playback/     音频后台播放服务
-├── baseline/                 Baseline Profile 生成与启动基准（Macrobenchmark）
+│           ├── MainActivity.kt     主要入口
+│           ├── FileManagerApp.kt   Application（ACRA 初始化）
+│           ├── model/              FileItem 数据模型
+│           ├── viewmodel/          FileManagerViewModel（唯一 ViewModel）
+│           ├── ui/component/       主界面、设置、抽屉、预览/编辑/签名/崩溃对话框
+│           ├── ui/theme/           Material 3 主题
+│           ├── util/               排序、类型、文件操作、媒体探测、崩溃日志、FileProvider
+│           ├── signing/            APK 签名
+│           └── playback/           音频后台播放服务
+├── baseline/                       Baseline Profile 生成与启动基准（Macrobenchmark）
 ├── dependent/
-│   ├── SQLite/               SQLite 源码库（含 JNI）
-│   └── xCrash/               xCrash native 崩溃捕获源码库
-├── gradle/libs.versions.toml 依赖版本目录（改依赖版本只改这里）
-├── cache/                    会话临时文件目录（已被 git 忽略，禁止提交）
-└── .github/workflows/        CI：android-ci.yml（push 构建 release）、android-pr.yml
+│   ├── SQLite/                     SQLite 源码库（含 JNI）
+│   └── xCrash/                     xCrash native 崩溃捕获源码库
+├── icons/src/main/res/drawable     现在的矢量图标存放处
+├── gradle/libs.versions.toml       依赖版本目录（改依赖版本只改这里）
+├── cache/                          会话临时文件目录（已被 git 忽略，禁止提交）
+└── .github/workflows/              CI：android-ci.yml（push 构建 release）、android-pr.yml
 ```
 
 ## 构建与验证

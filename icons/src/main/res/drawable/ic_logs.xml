@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- 纸张：左上圆角 + 右上斜切折角 + 底部圆角 -->
+    <path
+        android:strokeColor="@android:color/black"
+        android:strokeWidth="1.8"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M6.4,1.6L14.4,1.6L20.2,7.4L20.2,19.4A2.6,2.6 0 0,1 17.6,22L6.4,22A2.6,2.6 0 0,1 3.8,19.4L3.8,4.2A2.6,2.6 0 0,1 6.4,1.6Z" />
+    <!-- 日志横线 -->
+    <path
+        android:strokeColor="@android:color/black"
+        android:strokeWidth="1.3"
+        android:strokeLineCap="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M7,8.5L16.8,8.5M7,10.9L16.8,10.9M7,13.3L16.8,13.3" />
+    <!-- LOG 字母 -->
+    <path
+        android:strokeColor="@android:color/black"
+        android:strokeWidth="0.95"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="@android:color/transparent"
+        android:pathData="M6.82,15.65L6.82,19.55L8.27,19.55M10.27,17.6A1.25,1.95 0 1,1 12.77,17.6A1.25,1.95 0 1,1 10.27,17.6ZM16.92,16.25A1.25,1.95 0 1,0 16.97,18.85L16.97,17.7L15.89,17.7" />
+</vector>

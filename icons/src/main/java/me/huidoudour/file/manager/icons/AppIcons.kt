@@ -13,7 +13,7 @@ package me.huidoudour.file.manager.icons
 object AppIcons {
 
     // ---- 品牌图标 ----
-    val androidStudio = R.drawable.ic_android_studio
+    val androidStudio = R.drawable.ic_studio
     val butterfly = R.drawable.ic_butterfly
     val compose = R.drawable.ic_compose
     val github = R.drawable.ic_github
@@ -25,14 +25,26 @@ object AppIcons {
     val error = R.drawable.error_icon_240dp
 
     // ---- 文件类型 (MIME) 图标 ----
-    val fileApk = R.drawable.file_apk_icon
-    val fileArchive = R.drawable.file_archive_icon
-    val fileAudio = R.drawable.file_audio_icon
-    val fileCode = R.drawable.file_code_icon
-    val fileDirectory = R.drawable.file_directory_icon
-    val fileDocument = R.drawable.file_document_icon
-    val fileGeneric = R.drawable.file_generic_icon
-    val fileImage = R.drawable.file_image_icon
-    val filePdf = R.drawable.file_pdf_icon
-    val fileVideo = R.drawable.file_video_icon
+    val fileApk = R.drawable.file_icon_apk
+    val fileArchive = R.drawable.file_icon_archive
+    val fileAudio = R.drawable.file_icon_audio
+    val fileCode = R.drawable.file_icon_code
+    val fileDatabase = R.drawable.file_icon_database
+    val fileDirectory = R.drawable.file_icon_directory
+    val fileDocument = R.drawable.file_icon_document
+    val fileEbook = R.drawable.file_icon_ebook
+    val fileExcel = R.drawable.file_icon_excel
+    val fileFont = R.drawable.file_icon_font
+    val fileGeneric = R.drawable.file_icon_generic
+    val fileHtml = R.drawable.file_icon_html
+    val fileImage = R.drawable.file_icon_image
+    val fileIso = R.drawable.file_icon_iso
+    val fileJson = R.drawable.file_icon_json
+    val fileMarkdown = R.drawable.file_icon_markdown
+    val filePdf = R.drawable.file_icon_pdf
+    val filePpt = R.drawable.file_icon_ppt
+    val fileShell = R.drawable.file_icon_shell
+    val fileText = R.drawable.file_icon_text
+    val fileVideo = R.drawable.file_icon_video
+    val fileWord = R.drawable.file_icon_word
 }
