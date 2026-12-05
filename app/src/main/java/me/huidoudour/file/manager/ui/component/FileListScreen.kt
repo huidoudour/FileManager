@@ -64,11 +64,11 @@ import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -837,8 +837,8 @@ fun FileListScreen(
                                         atRoot = !canNavigateUp,
                                         onBack = { navigateBackGuarded() },
                                         onForward = { viewModel.navigateForward() },
-                                        onHome = { viewModel.navigateHome() },
                                         onCreateFolder = { createDialogIsFolder = true },
+                                        onCreateFile = { createDialogIsFolder = false },
                                         onNavigateUp = { navigateUpGuarded() }
                                     )
                                 }
@@ -1964,8 +1964,8 @@ private fun BottomNavBar(
     atRoot: Boolean,
     onBack: () -> Unit,
     onForward: () -> Unit,
-    onHome: () -> Unit,
     onCreateFolder: () -> Unit,
+    onCreateFile: () -> Unit,
     onNavigateUp: () -> Unit
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -1976,25 +1976,26 @@ private fun BottomNavBar(
                 .padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
+            // 顺序: 上一步、新建文件夹、上一级、新建文件、下一步
             ActionBarItem(
                 Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.nav_back),
                 enabled = canBack, onClick = onBack
             )
             ActionBarItem(
-                Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.nav_forward),
-                enabled = canForward, onClick = onForward
-            )
-            ActionBarItem(
-                Icons.Filled.Home, stringResource(R.string.nav_home),
-                enabled = !atRoot, onClick = onHome
-            )
-            ActionBarItem(
-                Icons.Filled.CreateNewFolder, stringResource(R.string.nav_create),
+                Icons.Filled.CreateNewFolder, stringResource(R.string.create_folder),
                 onClick = onCreateFolder
             )
             ActionBarItem(
                 Icons.Filled.ArrowUpward, stringResource(R.string.nav_up),
                 enabled = !atRoot, onClick = onNavigateUp
+            )
+            ActionBarItem(
+                Icons.Filled.NoteAdd, stringResource(R.string.create_file),
+                onClick = onCreateFile
+            )
+            ActionBarItem(
+                Icons.AutoMirrored.Filled.ArrowForward, stringResource(R.string.nav_forward),
+                enabled = canForward, onClick = onForward
             )
         }
     }

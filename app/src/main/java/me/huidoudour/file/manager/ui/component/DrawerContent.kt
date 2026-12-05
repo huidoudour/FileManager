@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Movie
@@ -48,12 +47,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import me.huidoudour.file.manager.R
 import me.huidoudour.file.manager.ui.theme.FileTintFolder
 import me.huidoudour.file.manager.viewmodel.FileManagerViewModel
@@ -113,6 +115,14 @@ fun DrawerContent(
     val quickDirs = allQuickDirs.filter { it.id !in hiddenQuickDirs && File(it.path).exists() }
 
     val context = LocalContext.current
+    val density = LocalDensity.current
+    // 应用启动图标: ic_launcher 为 adaptive-icon XML, painterResource 不支持, 需经 PackageManager 取 Drawable 转位图
+    val appIconBitmap = remember {
+        val sizePx = with(density) { 48.dp.roundToPx() }
+        context.packageManager.getApplicationIcon(context.packageName)
+            .toBitmap(sizePx, sizePx)
+            .asImageBitmap()
+    }
     // 版本信息: 版本名 (versionName) + 版本号 (versionCode)
     val versionLabel = remember {
         try {
@@ -151,15 +161,15 @@ fun DrawerContent(
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f)),
+                        .clip(RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
+                    // 应用图标: 与桌面启动图标保持一致 (不 tint, 保留原始彩色)
                     Icon(
-                        imageVector = Icons.Filled.Folder,
+                        bitmap = appIconBitmap,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(48.dp),
+                        tint = Color.Unspecified
                     )
                 }
                 Spacer(modifier = Modifier.width(16.dp))
