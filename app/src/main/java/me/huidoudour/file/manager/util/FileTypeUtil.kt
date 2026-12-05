@@ -1,7 +1,9 @@
 package me.huidoudour.file.manager.util
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import me.huidoudour.file.manager.R
+import me.huidoudour.file.manager.icons.AppIcons
 import me.huidoudour.file.manager.model.FileItem
 import java.io.File
 import java.util.zip.ZipFile
@@ -42,6 +44,20 @@ object FileTypeUtil {
         "go", "rs", "swift", "rb", "php", "sh", "bat", "ps1", "sql", "gradle"
     )
     private val apkExtensions = setOf("apk", "xapk", "apks", "apkm")
+
+    // ---- 图标细分类使用的扩展名集合 (在粗分类之外进一步区分具体类型) ----
+    private val wordExtensions = setOf("doc", "docx")
+    private val excelExtensions = setOf("xls", "xlsx", "csv")
+    private val pptExtensions = setOf("ppt", "pptx")
+    private val markdownExtensions = setOf("md", "markdown")
+    private val jsonExtensions = setOf("json", "yaml", "yml", "xml", "ini", "cfg", "conf")
+    private val textExtensions = setOf("txt", "log")
+    private val fontExtensions = setOf("ttf", "otf", "woff", "woff2")
+    private val ebookExtensions = setOf("epub", "mobi", "azw3", "fb2")
+    private val isoExtensions = setOf("iso", "img")
+    private val databaseExtensions = setOf("db", "sqlite", "sqlite3")
+    private val htmlExtensions = setOf("html", "htm")
+    private val shellExtensions = setOf("sh", "bat", "ps1")
 
     /** zip 内 APK 检测的最大层级: 根目录 1 层 + 进入 1 次文件夹 */
     private const val ZIP_APK_MAX_DEPTH = 2
@@ -103,6 +119,41 @@ object FileTypeUtil {
             in codeExtensions -> FileCategory.CODE
             in apkExtensions -> FileCategory.APK
             else -> FileCategory.OTHER
+        }
+    }
+
+    /**
+     * 文件列表使用的类型图标资源。
+     *
+     * 在 [getCategory] 的粗分类基础上按扩展名进一步细分
+     * (如 doc→DOC 字样、xls/csv→XLS、md→M、json/xml/ini→大括号等),
+     * 统一返回 icons 模块 AppIcons 中的矢量图标。
+     */
+    @DrawableRes
+    fun getFileIconRes(file: FileItem): Int = when {
+        file.isDirectory -> AppIcons.fileDirectory
+        else -> when (file.extension.lowercase()) {
+            in apkExtensions -> AppIcons.fileApk
+            in archiveExtensions -> AppIcons.fileArchive
+            in audioExtensions -> AppIcons.fileAudio
+            in videoExtensions -> AppIcons.fileVideo
+            in imageExtensions -> AppIcons.fileImage
+            in pdfExtensions -> AppIcons.filePdf
+            in wordExtensions -> AppIcons.fileWord
+            in excelExtensions -> AppIcons.fileExcel
+            in pptExtensions -> AppIcons.filePpt
+            in markdownExtensions -> AppIcons.fileMarkdown
+            in jsonExtensions -> AppIcons.fileJson
+            in textExtensions -> AppIcons.fileText
+            in fontExtensions -> AppIcons.fileFont
+            in ebookExtensions -> AppIcons.fileEbook
+            in isoExtensions -> AppIcons.fileIso
+            in databaseExtensions -> AppIcons.fileDatabase
+            // html 与 shell 在 codeExtensions 内, 需先于 code 判断
+            in htmlExtensions -> AppIcons.fileHtml
+            in shellExtensions -> AppIcons.fileShell
+            in codeExtensions -> AppIcons.fileCode
+            else -> AppIcons.fileGeneric
         }
     }
 

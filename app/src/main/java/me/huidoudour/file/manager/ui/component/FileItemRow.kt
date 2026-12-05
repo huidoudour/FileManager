@@ -22,17 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
-import androidx.compose.material.icons.filled.Android
-import androidx.compose.material.icons.filled.Archive
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -55,8 +45,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -64,6 +52,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -96,7 +85,7 @@ import java.io.File
 // =============================================================================
 //  文件列表项
 //  - 行高 72dp, 左侧 48dp 图标触摸区, 右侧 48dp 三点菜单按钮
-//  - 图标: 彩色矢量图标 + 圆形淡色底 (按文件类型显示对应图标)
+//  - 图标: 类型矢量图标 (icons 模块) + 圆形淡色底
 //  - 图片/视频显示圆角缩略图; 单 APK 识别成功后显示其应用图标
 //  - 选中时整条显示圆角边框 + 淡色底
 //  - 长按整行弹出操作菜单 (与右侧三点按钮共用同一个菜单, 以按下位置为锚点)
@@ -131,20 +120,6 @@ private object ThumbnailLoader {
                 .build()
                 .also { instance = it }
         }
-}
-
-/** 文件类型对应的彩色矢量图标 (按类别显示对应图标) */
-private fun fileIcon(category: FileCategory): ImageVector = when (category) {
-    FileCategory.FOLDER -> Icons.Filled.Folder
-    FileCategory.IMAGE -> Icons.Filled.Image
-    FileCategory.VIDEO -> Icons.Filled.Movie
-    FileCategory.AUDIO -> Icons.Filled.MusicNote
-    FileCategory.DOCUMENT -> Icons.Filled.Description
-    FileCategory.PDF -> Icons.Filled.PictureAsPdf
-    FileCategory.ARCHIVE -> Icons.Filled.Archive
-    FileCategory.CODE -> Icons.Filled.Code
-    FileCategory.APK -> Icons.Filled.Android
-    FileCategory.OTHER -> Icons.AutoMirrored.Filled.InsertDriveFile
 }
 
 /** 图标 / 圆形淡色底对应的类别颜色 */
@@ -232,7 +207,7 @@ fun FileItemRow(
     onAction: (FileAction) -> Unit = {}
 ) {
     val category = FileTypeUtil.getCategory(fileItem)
-    val icon = fileIcon(category)
+    val iconRes = FileTypeUtil.getFileIconRes(fileItem)
     val tint = iconTint(category)
     val interactionSource = remember { MutableInteractionSource() }
     // 图标水波纹半径固定为 20dp, 与 40dp 图标圆一致 (外层 48dp 仅用于扩大触摸区)
@@ -326,8 +301,8 @@ fun FileItemRow(
                             .size(40.dp)
                             .clip(RoundedCornerShape(10.dp)),
                         contentScale = ContentScale.Crop,
-                        error = rememberVectorPainter(icon),
-                        fallback = rememberVectorPainter(icon)
+                        error = painterResource(iconRes),
+                        fallback = painterResource(iconRes)
                     )
                 }
                 // 类型图标: 40dp 圆形淡色底 + 22dp 彩色矢量图标
@@ -340,7 +315,7 @@ fun FileItemRow(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = icon,
+                            painter = painterResource(iconRes),
                             contentDescription = stringResource(category.labelRes),
                             modifier = Modifier.size(22.dp),
                             tint = tint
@@ -457,18 +432,17 @@ private fun FileActionMenu(
     if (!expanded) return
 
     val actions = buildList {
-        // 顺序: 剪切、复制、重命名、删除、分享、打开方式(仅文件)、属性, 最后是多选
+        // 顺序: 剪切、复制、重命名、删除、分享、编辑(仅文件)、打开方式(仅文件)、属性, 最后是多选
         add(FileAction.CUT.labelRes to FileAction.CUT)
         add(FileAction.COPY.labelRes to FileAction.COPY)
         add(FileAction.RENAME.labelRes to FileAction.RENAME)
         add(FileAction.DELETE.labelRes to FileAction.DELETE)
         if (!item.isDirectory) {
             add(FileAction.SHARE.labelRes to FileAction.SHARE)
-            // 文本文件可进入内置编辑器, 紧跟分享放在打开方式之前
-            if (FileTypeUtil.isTextExtension(item.extension)) {
-                add(FileAction.EDIT.labelRes to FileAction.EDIT)
-            }
-            // 打开方式紧跟分享; APK 额外提供签名 (交给 ApkSign 的分享签名对话框)
+            // 内置文本编辑器: 菜单始终提供, 打开前由 TextFileUtil.precheck 判断是否受支持,
+            // 二进制/超大文件点击后提示打开失败 (不进入编辑器)
+            add(FileAction.EDIT.labelRes to FileAction.EDIT)
+            // 打开方式紧跟编辑; APK 额外提供签名 (交给 ApkSign 的分享签名对话框)
             add(FileAction.OPEN_WITH.labelRes to FileAction.OPEN_WITH)
             if (item.extension.equals("apk", ignoreCase = true)) {
                 add(FileAction.SIGN_APK.labelRes to FileAction.SIGN_APK)

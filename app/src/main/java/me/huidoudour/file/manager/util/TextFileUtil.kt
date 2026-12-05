@@ -154,6 +154,24 @@ object TextFileUtil {
         }
     }
 
+    /**
+     * 打开前的快速预检: 只检查文件大小与文件头, 不读取全文。
+     *
+     * 判定与 [load] 保持一致 (不可读 / 过大 / 二进制),
+     * 返回 null 表示文件可以进入编辑器, 否则返回不能打开的原因。
+     */
+    suspend fun precheck(file: File): TextLoadResult? = withContext(Dispatchers.IO) {
+        if (!file.isFile) return@withContext TextLoadResult.Failure(null)
+        if (file.length() > MAX_EDITABLE_BYTES) return@withContext TextLoadResult.TooLarge
+        try {
+            val head = readHead(file, BINARY_PROBE_BYTES)
+            val bomEncoding = TextEncoding.fromBom(head)
+            if (bomEncoding == null && looksBinary(head)) TextLoadResult.Binary else null
+        } catch (e: Exception) {
+            TextLoadResult.Failure(e.message)
+        }
+    }
+
     /** 写入文本; 失败时抛出 IOException, 由调用方提示 */
     suspend fun save(
         file: File,
@@ -237,12 +255,27 @@ object TextFileUtil {
             if (read == limit) buffer else buffer.copyOf(read)
         }
 
-    /** 开头出现 NUL 字节即视为二进制 (纯文本文件不会包含) */
+    /**
+     * 二进制探测: 头部出现 NUL 字节或不可打印控制字符占比过高时视为二进制。
+     *
+     * 文本中常见的制表/换行/回车/换页/退格与终端转义码 (ESC) 不算控制字符;
+     * UTF-8/GBK 的多字节序列都在 0x20 以上, 不会误判。
+     */
     private fun looksBinary(bytes: ByteArray): Boolean {
         val limit = minOf(bytes.size, BINARY_PROBE_BYTES)
+        if (limit == 0) return false
+        var control = 0
         for (index in 0 until limit) {
-            if (bytes[index] == 0.toByte()) return true
+            val value = bytes[index].toInt() and 0xFF
+            if (value == 0) return true
+            if ((value < 0x20 && value != 0x09 && value != 0x0A && value != 0x0D &&
+                    value != 0x0C && value != 0x08 && value != 0x1B) ||
+                value == 0x7F
+            ) {
+                control++
+            }
         }
-        return false
+        // 控制字符占比超过 5% 视为二进制 (纯文本几乎为 0)
+        return control * 20 > limit
     }
 }

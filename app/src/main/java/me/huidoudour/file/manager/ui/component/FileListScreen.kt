@@ -130,6 +130,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -149,6 +150,8 @@ import me.huidoudour.file.manager.util.FileCategory
 import me.huidoudour.file.manager.util.FileTypeUtil
 import me.huidoudour.file.manager.util.MediaProbe
 import me.huidoudour.file.manager.util.SortMode
+import me.huidoudour.file.manager.util.TextFileUtil
+import me.huidoudour.file.manager.util.TextLoadResult
 import me.huidoudour.file.manager.viewmodel.FileManagerViewModel
 import java.io.File
 import kotlin.math.abs
@@ -238,6 +241,7 @@ fun FileListScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
 
     val searching = isSearchActive && searchQuery.isNotBlank()
     val displayedFiles = if (searching) searchResults else files
@@ -1107,7 +1111,31 @@ fun FileListScreen(
                                                         onAction = { action ->
                                                             when (action) {
                                                                 FileAction.EDIT ->
-                                                                    editTarget = fileItem
+                                                                    scope.launch {
+                                                                        // 打开前预检: 不可读 / 二进制 / 超大文件直接提示打开失败,
+                                                                        // 不进入编辑器 (预检只读文件头, 开销很小)
+                                                                        when (TextFileUtil.precheck(File(fileItem.path))) {
+                                                                            null -> editTarget = fileItem
+
+                                                                            TextLoadResult.Binary ->
+                                                                                snackbarHostState.showSnackbar(
+                                                                                    context.getString(R.string.text_editor_binary)
+                                                                                )
+
+                                                                            TextLoadResult.TooLarge ->
+                                                                                snackbarHostState.showSnackbar(
+                                                                                    context.getString(
+                                                                                        R.string.text_editor_too_large,
+                                                                                        FileItem.formatSize(TextFileUtil.MAX_EDITABLE_BYTES)
+                                                                                    )
+                                                                                )
+
+                                                                            else ->
+                                                                                snackbarHostState.showSnackbar(
+                                                                                    context.getString(R.string.text_editor_load_failed)
+                                                                                )
+                                                                        }
+                                                                    }
                                                                 FileAction.OPEN_WITH ->
                                                                     onOpenWithChooser?.invoke(fileItem)
                                                                 FileAction.SIGN_APK ->
