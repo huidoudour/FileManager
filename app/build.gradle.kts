@@ -9,7 +9,7 @@ plugins {
 
 val backVersionCode = 129
 val baseVersionCode = 11
-val baseVersionName = "26.12.01"
+val baseVersionName = "26.12.05"
 
 fun Project.gitCommitCount(): Int = try {
     providers.exec { commandLine("git", "rev-list", "--count", "HEAD") }
