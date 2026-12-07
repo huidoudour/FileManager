@@ -244,6 +244,7 @@ fun FileListScreen(
     var signTarget by remember { mutableStateOf<FileItem?>(null) }
     var previewTarget by remember { mutableStateOf<FileItem?>(null) }
     var editTarget by remember { mutableStateOf<FileItem?>(null) }
+    var dbTarget by remember { mutableStateOf<FileItem?>(null) }
     var fabExpanded by remember { mutableStateOf(false) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -584,6 +585,19 @@ fun FileListScreen(
                 onOpenWith?.invoke(target)
             },
             onDismiss = { editTarget = null }
+        )
+    }
+
+    // SQLite 数据库: 浏览表结构、分页查看/修改数据、执行 SQL
+    dbTarget?.let { target ->
+        DatabaseEditorDialog(
+            item = target,
+            onSaved = { viewModel.refresh() },
+            onOpenWith = {
+                dbTarget = null
+                onOpenWith?.invoke(target)
+            },
+            onDismiss = { dbTarget = null }
         )
     }
 
@@ -1110,6 +1124,11 @@ fun FileListScreen(
                                                                             category == FileCategory.IMAGE ->
                                                                             previewTarget = fileItem
 
+                                                                        // SQLite 数据库: 打开内置数据库浏览器/编辑器
+                                                                        !pickerMode && !saveMode &&
+                                                                            FileTypeUtil.isDatabaseExtension(fileItem.extension) ->
+                                                                            dbTarget = fileItem
+
                                                                         // 纯文本 / 代码文件: 打开内置文本编辑器
                                                                         !pickerMode && !saveMode &&
                                                                             FileTypeUtil.isTextExtension(fileItem.extension) ->
@@ -1144,7 +1163,13 @@ fun FileListScreen(
                                                         onAction = { action ->
                                                             when (action) {
                                                                 FileAction.EDIT ->
-                                                                    scope.launch {
+                                                                    if (FileTypeUtil.isDatabaseExtension(
+                                                                            fileItem.extension
+                                                                        )
+                                                                    ) {
+                                                                        // 数据库文件走内置数据库编辑器, 不做文本预检
+                                                                        dbTarget = fileItem
+                                                                    } else scope.launch {
                                                                         // Android/data 内的文件由编辑器内部先经 Shizuku 导出,
                                                                         // 这里无法直接预检, 交给编辑器自行提示
                                                                         if (ShizukuFs.needsElevation(fileItem.path)) {

@@ -72,6 +72,10 @@ object FileTypeUtil {
         return ext in documentExtensions || ext in codeExtensions
     }
 
+    /** SQLite 数据库文件: 可在应用内浏览表结构并增删改数据 */
+    fun isDatabaseExtension(extension: String): Boolean =
+        extension.lowercase() in databaseExtensions
+
     /**
      * 安装器使用的 MIME 类型，需与 io.github.huidoudour.Installer 的入口校验保持一致。
      * zip 由安装器自行判断是否内含 APK，因此统一按二进制流传递。

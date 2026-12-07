@@ -1,6 +1,6 @@
 # 项目概览
 
-FileManager：使用 Kotlin + Jetpack Compose 编写的轻量级 Android 文件管理器，UI 与交互参考 MaterialFiles 与 MT 管理器。核心功能：文件浏览（面包屑导航、路径记忆、多排序）、复制/剪切/粘贴（含冲突处理）、批量操作、目录搜索、媒体缩略图、内置图片/音视频预览、音频后台播放、大文件文本编辑、APK 签名与安装、崩溃报告。
+FileManager：使用 Kotlin + Jetpack Compose 编写的轻量级 Android 文件管理器，UI 与交互参考 MaterialFiles 与 MT 管理器。核心功能：文件浏览（面包屑导航、路径记忆、多排序）、复制/剪切/粘贴（含冲突处理）、批量操作、目录搜索、媒体缩略图、内置图片/音视频预览、音频后台播放、大文件文本编辑、SQLite 数据库浏览与编辑、APK 签名与安装、崩溃报告。
 
 - 编程语言：Kotlin（业务主体）；Java（dependent 模块内置的 SQLite / xCrash 源码库）；C/C++（xCrash 与 SQLite 的 JNI 实现）
 - 构建工具：Gradle 9.9.2（近期不升级，停留9.9.2）（Kotlin DSL）+ AGP 9.5.3，JDK 21，依赖统一走版本目录 `gradle/libs.versions.toml`
@@ -13,12 +13,12 @@ FileManager：使用 Kotlin + Jetpack Compose 编写的轻量级 Android 文件�
 
 - **UI 层** (`ui/`)：纯 Jetpack Compose。`FileListScreen` 为主界面（列表、多选、目录切换动画、侧栏抽屉），其余为设置页与各类对话框；`ui/theme/` 为 Material 3 主题
 - **状态层** (`viewmodel/`)：单一 `FileManagerViewModel` 持有全部页面状态（`MutableStateFlow`），UI 通过 `collectAsState()` 订阅并回调事件，不直接操作文件
-- **工具层** (`util/`)：排序、类型判断、文件操作、媒体探测、歌词、崩溃日志存储、安装用 FileProvider
+- **工具层** (`util/`)：排序、类型判断、文件操作、媒体探测、歌词、崩溃日志存储、SQLite 数据库会话、安装用 FileProvider
 - **播放层** (`playback/`)：`AudioPlaybackService` 基于 Media3 提供后台播放
 - **签名层** (`signing/`)：读取 JKS/内置测试密钥，用 apksig 对 APK 重新签名
 - **Shizuku 层** (`shizuku/` + `util/ShizukuManager.kt` + `util/ShizukuFs.kt`)：通过 Shizuku `UserService`（AIDL `IShizukuFileService`）以 shell/root 身份读写 `Android/data`、`Android/obb`；受限文件预览/编辑先导出到应用外部缓存，保存后再写回原路径
 - **崩溃采集**：ACRA 捕获 Java 崩溃，`:dependent:xCrash`（源码模块）捕获 native 崩溃，`CrashLogStore` 统一落盘并在 UI 展示
-- **本地源码依赖**：`:dependent:SQLite`、`:dependent:xCrash` 以 project 依赖编译，`assemble*` / `install*` 任务会自动先构建它们
+- **本地源码依赖**：`:dependent:SQLite`（内置 SQLite 3.53.4，数据库浏览/编辑优先使用，加载失败时回退系统 SQLite）、`:dependent:xCrash` 以 project 依赖编译，`assemble*` / `install*` 任务会自动先构建它们
 
 ## 项目结构说明
 

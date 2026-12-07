@@ -16,6 +16,11 @@
 }
 -keep interface me.huidoudour.file.manager.shizuku.IShizukuFileService { *; }
 
+# 内置 SQLite (:dependent:SQLite): libSQLite.so 在 JNI_OnLoad 中按类名
+# 查找并注册 org/sqlite/database/sqlite/* 的方法，release 混淆改名会导致
+# native 库加载失败，因此保留整个包及其成员名
+-keep class org.sqlite.** { *; }
+
 # If your project uses WebView with JS, uncomment the following
 # and specify the fully qualified class name to the JavaScript interface
 # class:
