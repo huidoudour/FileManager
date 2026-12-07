@@ -103,10 +103,10 @@ import kotlinx.coroutines.launch
 import me.huidoudour.file.manager.R
 import me.huidoudour.file.manager.model.FileItem
 import me.huidoudour.file.manager.util.LineEnding
+import me.huidoudour.file.manager.util.ShizukuFs
 import me.huidoudour.file.manager.util.TextEncoding
 import me.huidoudour.file.manager.util.TextFileUtil
 import me.huidoudour.file.manager.util.TextLoadResult
-import java.io.File
 
 /** 换行开关与行号固定的记忆位置: 显示偏好与文件无关, 所有文档共用 */
 private const val EDITOR_PREFS_NAME = "text_editor_prefs"
@@ -160,7 +160,9 @@ fun TextEditorDialog(
     onOpenWith: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val file = remember(item.path) { File(item.path) }
+    // Android/data 等受限路径: 先由 Shizuku 导出成本地副本, 保存后再写回原文件
+    val localState = rememberLocalFile(item, maxExportBytes = TextFileUtil.MAX_EDITABLE_BYTES)
+    val file = localState.file
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -253,8 +255,19 @@ fun TextEditorDialog(
         syncScrollBar(editor)
     }
 
-    LaunchedEffect(item.path) {
-        val result = TextFileUtil.load(file)
+    LaunchedEffect(file?.path, localState.loading) {
+        val target = file
+        if (target == null) {
+            if (!localState.loading) {
+                loadResult = if (localState.oversize) {
+                    TextLoadResult.TooLarge
+                } else {
+                    TextLoadResult.Failure(localState.error)
+                }
+            }
+            return@LaunchedEffect
+        }
+        val result = TextFileUtil.load(target)
         if (result is TextLoadResult.Success) {
             encoding = result.document.encoding
             lineEnding = result.document.lineEnding
@@ -296,7 +309,17 @@ fun TextEditorDialog(
         val snapshot = editor.text.toString()
         saving = true
         scope.launch {
-            val result = runCatching { TextFileUtil.save(file, snapshot, encoding, lineEnding) }
+            val target = file
+            val result = runCatching {
+                checkNotNull(target) { "文件尚未就绪" }
+                TextFileUtil.save(target, snapshot, encoding, lineEnding)
+                // 受限路径: 把编辑后的本地副本写回 Android/data 中的原文件
+                if (ShizukuFs.needsElevation(item.path) &&
+                    !ShizukuFs.importFromLocal(target, item.path)
+                ) {
+                    throw IllegalStateException("写入原文件失败")
+                }
+            }
             saving = false
             if (result.isSuccess) {
                 session.savedText = snapshot

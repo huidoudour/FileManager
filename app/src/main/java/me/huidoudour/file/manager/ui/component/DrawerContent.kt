@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import me.huidoudour.file.manager.R
 import me.huidoudour.file.manager.ui.theme.FileTintFolder
+import me.huidoudour.file.manager.util.ShizukuFs
 import me.huidoudour.file.manager.viewmodel.FileManagerViewModel
 import java.io.File
 
@@ -99,6 +100,9 @@ fun buildAllQuickDirs(): List<QuickDir> {
     )
 }
 
+/** 快捷目录在侧栏/设置页是否可用 */
+fun QuickDir.isAvailable(): Boolean = File(path).exists()
+
 @Composable
 fun DrawerContent(
     currentPath: String,
@@ -112,7 +116,7 @@ fun DrawerContent(
     onOpenAboutApp: () -> Unit
 ) {
     val allQuickDirs = remember { buildAllQuickDirs() }
-    val quickDirs = allQuickDirs.filter { it.id !in hiddenQuickDirs && File(it.path).exists() }
+    val quickDirs = allQuickDirs.filter { it.id !in hiddenQuickDirs && it.isAvailable() }
 
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -222,7 +226,10 @@ fun DrawerContent(
                 } else {
                     favorites.forEach { path ->
                         val name = remember(path) { File(path).name.ifEmpty { path } }
-                        val exists = remember(path) { File(path).exists() }
+                        // Android/data 内的收藏无法用 File 判断, 直接视为可用
+                        val exists = remember(path) {
+                            ShizukuFs.needsElevation(path) || File(path).exists()
+                        }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically

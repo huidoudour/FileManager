@@ -8,6 +8,14 @@
 # 全部保留以避免 release 构建裁剪后签名在运行时失败
 -keep class com.android.apksig.** { *; }
 
+# Shizuku UserService: 由 Shizuku 进程通过反射按类名创建实例，
+# 保留类与构造函数，避免 release 裁剪后服务无法启动
+-keep class me.huidoudour.file.manager.shizuku.ShizukuFileService {
+    public <init>();
+    public <init>(android.content.Context);
+}
+-keep interface me.huidoudour.file.manager.shizuku.IShizukuFileService { *; }
+
 # If your project uses WebView with JS, uncomment the following
 # and specify the fully qualified class name to the JavaScript interface
 # class:

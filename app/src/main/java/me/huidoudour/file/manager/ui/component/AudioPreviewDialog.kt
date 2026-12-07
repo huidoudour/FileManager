@@ -97,6 +97,7 @@ import me.huidoudour.file.manager.util.FileTypeUtil
 import me.huidoudour.file.manager.util.Lyrics
 import me.huidoudour.file.manager.util.LyricsUtil
 import me.huidoudour.file.manager.util.MediaProbe
+import me.huidoudour.file.manager.util.ShizukuFs
 import me.huidoudour.file.manager.util.SortMode
 import java.io.File
 
@@ -148,10 +149,57 @@ internal fun AudioPreviewDialog(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
+    // Android/data 等受限路径: 先由 Shizuku 导出成本地副本, 播放器只读取本地文件
+    val localState = rememberLocalFile(item)
+    val localFile = localState.file
+    if (localFile == null) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = if (localState.loading) stringResource(R.string.text_editor_loading)
+                        else stringResource(R.string.file_read_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        return
+    }
+    // 保持原始文件名/类型等展示信息, 仅把路径替换为本地副本
+    val playableItem = remember(item, localFile) {
+        if (localFile.path == item.path) {
+            item
+        } else {
+            item.copy(
+                path = localFile.absolutePath,
+                parentPath = localFile.parent ?: "",
+                size = localFile.length(),
+                lastModified = localFile.lastModified()
+            )
+        }
+    }
+
     // ---- 播放列表: 当前文件所在文件夹的全部音频 (自然排序), 至少包含当前文件 ----
-    val playlist = remember(item.path) { buildAudioPlaylist(item) }
-    val startIndex = remember(playlist, item.path) {
-        playlist.indexOfFirst { it.path == item.path }.coerceAtLeast(0)
+    // 受限目录无法枚举同目录文件, 退化为单曲播放
+    val playlist = remember(playableItem.path) {
+        if (ShizukuFs.needsElevation(item.path)) listOf(playableItem)
+        else buildAudioPlaylist(playableItem)
+    }
+    val startIndex = remember(playlist, playableItem.path) {
+        playlist.indexOfFirst { it.path == playableItem.path }.coerceAtLeast(0)
     }
 
     // ---- 播放偏好 ----
@@ -199,7 +247,7 @@ internal fun AudioPreviewDialog(
     // ---- 初始化播放: 已在后台播放当前文件则继续, 否则下发播放列表并从当前文件开始 ----
     LaunchedEffect(controller) {
         val c = controller ?: return@LaunchedEffect
-        if (c.currentMediaItem?.mediaId == item.path) {
+        if (c.currentMediaItem?.mediaId == playableItem.path) {
             // 播放模式以偏好设置为准 (单曲播放与顺序播放的 repeatMode 相同, 无法从播放器状态反推)
             when {
                 c.playbackState == Player.STATE_ENDED -> {
@@ -243,7 +291,7 @@ internal fun AudioPreviewDialog(
     }
 
     // 当前播放曲目 (随自动续播/切歌变化)
-    val currentItem = playlist.getOrNull(currentIndex) ?: item
+    val currentItem = playlist.getOrNull(currentIndex) ?: playableItem
 
     // ---- 智能歌词识别: 查找与当前曲目同名的歌词文件 (.lrc 优先, 其次 .txt) ----
     var lyrics by remember { mutableStateOf<Lyrics?>(null) }

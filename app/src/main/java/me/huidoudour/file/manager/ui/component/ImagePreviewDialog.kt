@@ -60,7 +60,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.huidoudour.file.manager.R
 import me.huidoudour.file.manager.model.FileItem
-import java.io.File
 import kotlin.math.max
 import kotlin.math.min
 
@@ -93,48 +92,43 @@ fun ImagePreviewDialog(
         val decodeSize = remember(context) {
             with(context.resources.displayMetrics) { Size(widthPixels, heightPixels) }
         }
+        // Android/data 等受限路径先经 Shizuku 导出成本地副本再交给 Coil
+        val localState = rememberLocalFile(item)
+        val localFile = localState.file
         // 请求对象需固定, 避免每次重组都让 Coil 重新执行请求
         val painter = rememberAsyncImagePainter(
-            model = remember(item.path, decodeSize) {
-                ImageRequest.Builder(context)
-                    .data(File(item.path))
-                    .size(decodeSize)
-                    .crossfade(false)
-                    .build()
+            model = remember(localFile, decodeSize) {
+                localFile?.let {
+                    ImageRequest.Builder(context)
+                        .data(it)
+                        .size(decodeSize)
+                        .crossfade(false)
+                        .build()
+                }
             }
         )
-        val imageDimension = rememberImageDimension(item.path)
+        val imageDimension = rememberImageDimension(localFile?.path)
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
         ) {
-            when (painter.state) {
-                is AsyncImagePainter.State.Loading -> CircularProgressIndicator(
+            when {
+                localState.loading -> CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
                     color = MaterialTheme.colorScheme.primary
                 )
 
-                is AsyncImagePainter.State.Error -> Column(
+                localFile == null -> ImageLoadError(Modifier.align(Alignment.Center))
+
+                painter.state is AsyncImagePainter.State.Loading -> CircularProgressIndicator(
                     modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.BrokenImage,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        tint = Color.White.copy(alpha = 0.6f)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = stringResource(R.string.image_preview_load_failed),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.8f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 32.dp)
-                    )
-                }
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                painter.state is AsyncImagePainter.State.Error ->
+                    ImageLoadError(Modifier.align(Alignment.Center))
 
                 else -> ZoomableImage(
                     painter = painter,
@@ -215,9 +209,10 @@ private fun imageMeta(dimension: IntSize?, item: FileItem): String {
 
 /** 图片原始分辨率: 只解析文件头不解码像素, 读取失败返回 null */
 @Composable
-private fun rememberImageDimension(path: String): IntSize? {
+private fun rememberImageDimension(path: String?): IntSize? {
     var dimension by remember(path) { mutableStateOf<IntSize?>(null) }
     LaunchedEffect(path) {
+        if (path == null) return@LaunchedEffect
         dimension = withContext(Dispatchers.IO) {
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(path, options)
@@ -229,6 +224,30 @@ private fun rememberImageDimension(path: String): IntSize? {
         }
     }
     return dimension
+}
+
+/** 图片加载失败提示 (受限文件导出失败或解码失败) */
+@Composable
+private fun ImageLoadError(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(
+            imageVector = Icons.Filled.BrokenImage,
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            tint = Color.White.copy(alpha = 0.6f)
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = stringResource(R.string.image_preview_load_failed),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.8f),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 32.dp)
+        )
+    }
 }
 
 /**

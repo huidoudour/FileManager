@@ -191,6 +191,21 @@
     <!-- MainActivity -->
     <string name="permission_granted">权限已授予</string>
     <string name="permission_denied">需要存储权限才能浏览文件</string>
+
+    <!-- Shizuku (Android/data 访问) -->
+    <string name="settings_section_shizuku">高级访问</string>
+    <string name="shizuku_title">Shizuku 访问 Android/data</string>
+    <string name="shizuku_connected">已连接</string>
+    <string name="shizuku_state_unavailable">未安装 Shizuku，点击了解安装方式</string>
+    <string name="shizuku_state_not_running">Shizuku 未运行，点击打开</string>
+    <string name="shizuku_state_no_permission">点击授权本应用</string>
+    <string name="shizuku_state_ready">已授权，可访问 Android/data 与 Android/obb</string>
+    <string name="shizuku_state_unsupported">Shizuku 版本过低，请升级</string>
+    <string name="shizuku_access_required">该目录需要 Shizuku 授权才能访问，请在「设置 → 高级访问」中授权</string>
+    <string name="file_read_failed">无法读取此文件</string>
+    <string name="shizuku_action_authorize">授权 Shizuku</string>
+    <string name="shizuku_action_open">打开 Shizuku</string>
+    <string name="shizuku_permission_denied">Shizuku 授权被拒绝</string>
     <string name="file_not_found">文件不存在</string>
     <string name="no_app_to_open">没有可打开此文件的应用</string>
     <string name="open_file_failed">打开文件失败: %1$s</string>

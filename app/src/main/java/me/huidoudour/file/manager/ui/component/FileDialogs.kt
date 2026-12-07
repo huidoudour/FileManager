@@ -33,6 +33,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -70,24 +72,24 @@ fun RenameDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var name by remember { mutableStateOf(item.name) }
+    val nameState = rememberTextFieldState(item.name)
+    val newName = nameState.text.trim().toString()
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Filled.DriveFileRenameOutline, contentDescription = null) },
         title = { Text(stringResource(R.string.action_rename)) },
         text = {
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
+                state = nameState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 label = { Text(stringResource(R.string.new_name)) },
                 modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(name.trim()) },
-                enabled = name.trim().isNotEmpty() && name.trim() != item.name
+                onClick = { onConfirm(newName) },
+                enabled = newName.isNotEmpty() && newName != item.name
             ) {
                 Text(stringResource(R.string.ok))
             }
@@ -105,7 +107,8 @@ fun CreateItemDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
+    val nameState = rememberTextFieldState()
+    val name = nameState.text.trim().toString()
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = {
@@ -118,17 +121,16 @@ fun CreateItemDialog(
         title = { Text(stringResource(if (isFolder) R.string.create_folder else R.string.create_file)) },
         text = {
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
+                state = nameState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 label = { Text(stringResource(R.string.name)) },
                 modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(name.trim()) },
-                enabled = name.trim().isNotEmpty()
+                onClick = { onConfirm(name) },
+                enabled = name.isNotEmpty()
             ) {
                 Text(stringResource(R.string.create))
             }
@@ -146,24 +148,24 @@ fun NavigateToPathDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var path by remember { mutableStateOf(currentPath) }
+    val pathState = rememberTextFieldState(currentPath)
+    val path = pathState.text.trim().toString()
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
         title = { Text(stringResource(R.string.navigate_to)) },
         text = {
             OutlinedTextField(
-                value = path,
-                onValueChange = { path = it },
-                singleLine = true,
+                state = pathState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 label = { Text(stringResource(R.string.navigate_to_path_hint)) },
                 modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
             TextButton(
-                onClick = { onConfirm(path.trim()) },
-                enabled = path.trim().isNotEmpty() && path.trim() != currentPath
+                onClick = { onConfirm(path) },
+                enabled = path.isNotEmpty() && path != currentPath
             ) {
                 Text(stringResource(R.string.ok))
             }
@@ -390,6 +392,8 @@ fun ApkSignDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember(context) { KeystoreRepository(context) }
+    // Android/data 内的 APK: 先由 Shizuku 导出成本地副本再签名
+    val localState = rememberLocalFile(item)
 
     // 已保存的密钥列表；null 表示仍在读取
     var configs by remember { mutableStateOf<List<KeystoreConfig>?>(null) }
@@ -541,7 +545,13 @@ fun ApkSignDialog(
                         val config = selectedKey ?: return@TextButton
                         error = null
                         stage = SignStage.READING
-                        val source = File(item.path)
+                        val source = localState.file
+                        if (source == null) {
+                            error = localState.error
+                                ?: context.getString(R.string.file_read_failed)
+                            stage = null
+                            return@TextButton
+                        }
                         scope.launch {
                             try {
                                 val identity = repository.resolveIdentity(config)
@@ -558,8 +568,8 @@ fun ApkSignDialog(
                             }
                         }
                     },
-                    // 至少要启用一种签名方案，且必须选中可用密钥
-                    enabled = (v1 || v2 || v3) && selectedKey != null
+                    // 至少要启用一种签名方案、选中可用密钥, 且源文件已就绪
+                    enabled = (v1 || v2 || v3) && selectedKey != null && localState.file != null
                 ) {
                     Text(stringResource(R.string.apk_sign_start))
                 }

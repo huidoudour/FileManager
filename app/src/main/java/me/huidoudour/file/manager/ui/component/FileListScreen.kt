@@ -47,6 +47,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -68,7 +72,6 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -149,6 +152,9 @@ import me.huidoudour.file.manager.ui.theme.FileTintFolder
 import me.huidoudour.file.manager.util.FileCategory
 import me.huidoudour.file.manager.util.FileTypeUtil
 import me.huidoudour.file.manager.util.MediaProbe
+import me.huidoudour.file.manager.util.ShizukuFs
+import me.huidoudour.file.manager.util.ShizukuManager
+import me.huidoudour.file.manager.util.ShizukuState
 import me.huidoudour.file.manager.util.SortMode
 import me.huidoudour.file.manager.util.TextFileUtil
 import me.huidoudour.file.manager.util.TextLoadResult
@@ -198,6 +204,8 @@ fun FileListScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
+    val requiresShizuku by viewModel.requiresShizuku.collectAsState()
+    val shizukuState by ShizukuManager.state.collectAsState()
     val sortMode by viewModel.sortMode.collectAsState()
     val sortAscending by viewModel.sortAscending.collectAsState()
     val sortDirectoriesFirst by viewModel.sortDirectoriesFirst.collectAsState()
@@ -282,6 +290,8 @@ fun FileListScreen(
     fun startFolderOpen(target: FileItem): Boolean {
         if (folderOpenRunning) return false
         if (pickerMode || saveMode || selectionMode || searching) return false
+        // 需要 Shizuku 授权的目录先走授权流程, 不做文件夹展开动画
+        if (ShizukuFs.needsElevation(target.path) && !ShizukuFs.isReady()) return false
         if (!target.isDirectory || !target.canRead) return false
         val row = rowBoundsMap[target.path] ?: return false
         val content = listContentBounds ?: return false
@@ -437,7 +447,30 @@ fun FileListScreen(
                 TextButton(onClick = { viewModel.clearError() }) {
                     Text(stringResource(R.string.ok))
                 }
-            }
+            },
+            dismissButton = if (requiresShizuku) {
+                {
+                    TextButton(
+                        onClick = {
+                            when (shizukuState) {
+                                ShizukuState.NO_PERMISSION -> ShizukuManager.requestPermission()
+                                else -> ShizukuManager.openShizukuApp()
+                            }
+                            viewModel.clearError()
+                        }
+                    ) {
+                        Text(
+                            stringResource(
+                                if (shizukuState == ShizukuState.NO_PERMISSION) {
+                                    R.string.shizuku_action_authorize
+                                } else {
+                                    R.string.shizuku_action_open
+                                }
+                            )
+                        )
+                    }
+                }
+            } else null
         )
     }
 
@@ -1112,6 +1145,13 @@ fun FileListScreen(
                                                             when (action) {
                                                                 FileAction.EDIT ->
                                                                     scope.launch {
+                                                                        // Android/data 内的文件由编辑器内部先经 Shizuku 导出,
+                                                                        // 这里无法直接预检, 交给编辑器自行提示
+                                                                        if (ShizukuFs.needsElevation(fileItem.path)) {
+                                                                            editTarget = fileItem
+                                                                            actionTarget = null
+                                                                            return@launch
+                                                                        }
                                                                         // 打开前预检: 不可读 / 二进制 / 超大文件直接提示打开失败,
                                                                         // 不进入编辑器 (预检只读文件头, 开销很小)
                                                                         when (TextFileUtil.precheck(File(fileItem.path))) {
@@ -1696,15 +1736,24 @@ private fun SearchTopBar(
     onClose: () -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
+    // TextFieldState 承载输入; 与外部 query 双向同步 (例如清空时父级状态立即更新)
+    val queryState = rememberTextFieldState(
+        initialText = query,
+        onTextChanged = { onQueryChange(it.toString()) }
+    )
+    LaunchedEffect(query) {
+        if (queryState.text.toString() != query) {
+            queryState.setTextAndPlaceCursorAtEnd(query)
+        }
+    }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
     TopAppBar(
         title = {
             TextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
+                state = queryState,
+                lineLimits = TextFieldLineLimits.SingleLine,
                 placeholder = { Text(stringResource(R.string.search_placeholder)) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1721,8 +1770,8 @@ private fun SearchTopBar(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp
                         )
-                    } else if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
+                    } else if (queryState.text.isNotEmpty()) {
+                        IconButton(onClick = { queryState.clearText() }) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = stringResource(R.string.clear)
@@ -1990,7 +2039,7 @@ private fun BottomNavBar(
                 enabled = !atRoot, onClick = onNavigateUp
             )
             ActionBarItem(
-                Icons.Filled.NoteAdd, stringResource(R.string.create_file),
+                Icons.AutoMirrored.Filled.NoteAdd, stringResource(R.string.create_file),
                 onClick = onCreateFile
             )
             ActionBarItem(

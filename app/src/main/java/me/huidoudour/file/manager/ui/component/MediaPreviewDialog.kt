@@ -140,29 +140,59 @@ private fun VideoPreviewDialog(
 ) {
     val context = LocalContext.current
 
+    // Android/data 等受限路径: 先由 Shizuku 导出成本地副本
+    val localState = rememberLocalFile(item)
+    val localFile = localState.file
+    if (localFile == null) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center
+            ) {
+                if (localState.loading) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                } else {
+                    Text(
+                        text = stringResource(R.string.file_read_failed),
+                        color = Color.White.copy(alpha = 0.8f)
+                    )
+                }
+            }
+        }
+        return
+    }
+
     // ---- FFmpeg 解析: 媒体信息 + 缩略图 ----
     var parsing by remember { mutableStateOf(true) }
     var parseFailed by remember { mutableStateOf(false) }
     var mediaInfo by remember { mutableStateOf<MediaProbe.MediaInfo?>(null) }
     var artworkFile by remember { mutableStateOf<File?>(null) }
 
-    LaunchedEffect(item.path) {
+    LaunchedEffect(localFile.path) {
         if (!MediaProbe.isSupported) {
             parsing = false
             parseFailed = true
             return@LaunchedEffect
         }
-        val info = MediaProbe.probe(item.path)
+        val info = MediaProbe.probe(localFile.path)
         mediaInfo = info
         parseFailed = info == null
         parsing = false
-        artworkFile = if (info == null) null else MediaProbe.extractThumbnail(context.cacheDir, item.path)
+        artworkFile = if (info == null) null else MediaProbe.extractThumbnail(context.cacheDir, localFile.path)
     }
 
     // ---- ExoPlayer 播放 ----
-    val player = remember {
+    val player = remember(localFile.path) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(File(item.path))))
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(localFile)))
             prepare()
             playWhenReady = true
         }
@@ -206,6 +236,8 @@ private fun VideoPreviewDialog(
  *   长按 2x 倍速 (按住上滑加速/下滑减速, 松手恢复)
  * - 播放失败时回退展示 ffmpeg 抽取的缩略图
  */
+// FLAG_FULLSCREEN 在部分机型上是唯一可靠的沉浸式手段, 这里保留兼容行为
+@Suppress("DEPRECATION")
 @OptIn(UnstableApi::class)
 @Composable
 private fun VideoFullScreenDialog(
@@ -345,10 +377,12 @@ private fun VideoFullScreenDialog(
             onDispose {
                 // 恢复原亮度覆盖值 (含 -1 = 跟随系统); Dialog 窗口随对话框销毁, 无副作用
                 if (adjustWindow != null && originalBrightness != null) {
-                    runCatching {
+                    try {
                         val params = adjustWindow.attributes
                         params.screenBrightness = originalBrightness
                         adjustWindow.attributes = params
+                    } catch (_: Exception) {
+                        // 窗口已销毁时忽略
                     }
                 }
             }

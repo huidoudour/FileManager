@@ -20,6 +20,7 @@ media3 = "1.11.1"
 acra = "5.14.2"
 apksig = "9.5.3"
 soraEditor = "0.23.6"
+shizuku = "13.1.5"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -52,6 +53,8 @@ androidx-media3-session = { group = "androidx.media3", name = "media3-session", 
 acra-core = { group = "ch.acra", name = "acra-core", version.ref = "acra" }
 apksig = { group = "com.android.tools.build", name = "apksig", version.ref = "apksig" }
 sora-editor = { group = "io.github.Rosemoe.sora-editor", name = "editor", version.ref = "soraEditor" }
+shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
+shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

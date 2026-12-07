@@ -26,7 +26,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -526,7 +528,7 @@ private fun ImportKeystoreDialog(
     // 密码用 TextFieldState 承载, 交给 OutlinedSecureTextField (旧的 visualTransformation 方案已废弃)
     val storePasswordState = rememberTextFieldState()
     val keyPasswordState = rememberTextFieldState()
-    var configName by remember { mutableStateOf("") }
+    val configNameState = rememberTextFieldState()
     var aliases by remember { mutableStateOf<List<String>>(emptyList()) }
     var alias by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf<KeystoreHelper.Loaded?>(null) }
@@ -557,7 +559,9 @@ private fun ImportKeystoreDialog(
                 pickedFile?.delete()
                 pickedFile = temp
                 pickedName = name
-                if (configName.isBlank()) configName = name.substringBeforeLast('.')
+                if (configNameState.text.isBlank()) {
+                    configNameState.setTextAndPlaceCursorAtEnd(name.substringBeforeLast('.'))
+                }
                 aliases = emptyList()
                 alias = null
                 loaded = null
@@ -623,7 +627,7 @@ private fun ImportKeystoreDialog(
             error = context.getString(R.string.keystore_load_aliases_first)
             return
         }
-        if (configName.isBlank()) {
+        if (configNameState.text.isBlank()) {
             error = context.getString(R.string.keystore_required)
             return
         }
@@ -643,7 +647,7 @@ private fun ImportKeystoreDialog(
                     }
                     repository.add(
                         KeystoreConfig.create(
-                            name = configName.trim(),
+                            name = configNameState.text.trim().toString(),
                             fileName = fileName,
                             type = verified.type,
                             storePassword = storePwd,
@@ -760,10 +764,9 @@ private fun ImportKeystoreDialog(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedTextField(
-                        value = configName,
-                        onValueChange = { configName = it },
+                        state = configNameState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
                         label = { Text(stringResource(R.string.keystore_config_name)) },
-                        singleLine = true,
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -806,14 +809,14 @@ private fun GenerateKeyDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var configName by remember { mutableStateOf("") }
-    var alias by remember { mutableStateOf("") }
+    val configNameState = rememberTextFieldState()
+    val aliasState = rememberTextFieldState()
     // 密码用 TextFieldState 承载, 交给 OutlinedSecureTextField (旧的 visualTransformation 方案已废弃)
     val passwordState = rememberTextFieldState()
-    var commonName by remember { mutableStateOf("") }
-    var organization by remember { mutableStateOf("") }
-    var organizationalUnit by remember { mutableStateOf("") }
-    var validityYears by remember { mutableStateOf("25") }
+    val commonNameState = rememberTextFieldState()
+    val organizationState = rememberTextFieldState()
+    val organizationalUnitState = rememberTextFieldState()
+    val validityYearsState = rememberTextFieldState("25")
     var algorithm by remember { mutableStateOf(KeyGenHelper.ALG_RSA_2048) }
     var algorithmMenu by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -821,6 +824,12 @@ private fun GenerateKeyDialog(
 
     fun confirm() {
         val pwd = passwordState.text.toString()
+        val configName = configNameState.text.toString()
+        val alias = aliasState.text.trim().toString()
+        val commonName = commonNameState.text.trim().toString()
+        val organization = organizationState.text.trim().toString()
+        val organizationalUnit = organizationalUnitState.text.trim().toString()
+        val validityYears = validityYearsState.text.toString()
         if (configName.isBlank() || alias.isBlank() || pwd.isEmpty() || commonName.isBlank()) {
             error = context.getString(R.string.keystore_required)
             return
@@ -837,12 +846,12 @@ private fun GenerateKeyDialog(
                 withContext(Dispatchers.IO) {
                     val fileName = KeyGenHelper.generate(
                         keystoreDir = repository.keystoreDir,
-                        alias = alias.trim(),
+                        alias = alias,
                         password = pwd.toCharArray(),
                         algorithm = algorithm,
-                        cn = commonName.trim(),
-                        o = organization.trim(),
-                        ou = organizationalUnit.trim(),
+                        cn = commonName,
+                        o = organization,
+                        ou = organizationalUnit,
                         validityYears = years
                     )
                     repository.add(
@@ -851,7 +860,7 @@ private fun GenerateKeyDialog(
                             fileName = fileName,
                             type = KeystoreHelper.TYPE_PKCS12,
                             storePassword = pwd,
-                            keyAlias = alias.trim(),
+                            keyAlias = alias,
                             keyPassword = pwd
                         )
                     )
@@ -877,19 +886,17 @@ private fun GenerateKeyDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 OutlinedTextField(
-                    value = configName,
-                    onValueChange = { configName = it },
+                    state = configNameState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = { Text(stringResource(R.string.keystore_config_name)) },
-                    singleLine = true,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = alias,
-                    onValueChange = { alias = it },
+                    state = aliasState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = { Text(stringResource(R.string.keystore_alias)) },
-                    singleLine = true,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -902,37 +909,33 @@ private fun GenerateKeyDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = commonName,
-                    onValueChange = { commonName = it },
+                    state = commonNameState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = { Text(stringResource(R.string.keystore_cn)) },
-                    singleLine = true,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = organization,
-                    onValueChange = { organization = it },
+                    state = organizationState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = { Text(stringResource(R.string.keystore_organization)) },
-                    singleLine = true,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = organizationalUnit,
-                    onValueChange = { organizationalUnit = it },
+                    state = organizationalUnitState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = { Text(stringResource(R.string.keystore_ou)) },
-                    singleLine = true,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedTextField(
-                    value = validityYears,
-                    onValueChange = { validityYears = it },
+                    state = validityYearsState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
                     label = { Text(stringResource(R.string.keystore_validity_years)) },
-                    singleLine = true,
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
                 )

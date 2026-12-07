@@ -37,6 +37,8 @@ import me.huidoudour.file.manager.ui.component.CrashReportDialog
 import me.huidoudour.file.manager.ui.component.FileListScreen
 import me.huidoudour.file.manager.ui.theme.FileManagerTheme
 import me.huidoudour.file.manager.util.CrashLogStore
+import me.huidoudour.file.manager.util.ShizukuFs
+import me.huidoudour.file.manager.util.ShizukuManager
 import me.huidoudour.file.manager.viewmodel.FileManagerViewModel
 import me.huidoudour.file.manager.viewmodel.ThemeMode
 import java.io.File
@@ -158,6 +160,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 从 Shizuku 管理器返回后刷新授权状态 (用户可能在 Shizuku 界面内手动授权)
+        ShizukuManager.updateState()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -283,33 +291,69 @@ class MainActivity : ComponentActivity() {
      * 将选中的文件返回给调用方
      */
     private fun returnFileToCaller(fileItem: FileItem) {
-        val file = File(fileItem.path)
-        if (file.exists()) {
-            try {
-                val uri: Uri = FileProvider.getUriForFile(
-                    this,
-                    "${packageName}.fileprovider",
-                    file
-                )
-                val resultIntent = Intent().apply {
-                    data = uri
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        if (ShizukuFs.needsElevation(fileItem.path)) {
+            // Android/data 文件: 导出到应用外部目录后再交给调用方
+            viewModel.viewModelScope.launch {
+                val local = withContext(Dispatchers.IO) { exportLocalCopy(fileItem) }
+                if (local == null) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.file_read_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    setResult(RESULT_CANCELED)
+                } else {
+                    returnLocalFileToCaller(local)
                 }
-                setResult(RESULT_OK, resultIntent)
-            } catch (_: Exception) {
-                // 降级：直接用文件路径的 Uri
-                val uri = Uri.fromFile(file)
-                val resultIntent = Intent().apply {
-                    data = uri
-                }
-                setResult(RESULT_OK, resultIntent)
+                finishWithSlideBack()
             }
-            finishWithSlideBack()
-        } else {
+            return
+        }
+        returnLocalFileToCaller(File(fileItem.path))
+    }
+
+    /** 把本地文件通过 FileProvider 返回给调用方 */
+    private fun returnLocalFileToCaller(file: File) {
+        if (!file.exists()) {
             setResult(RESULT_CANCELED)
             finishWithSlideBack()
+            return
         }
+        try {
+            val uri: Uri = FileProvider.getUriForFile(
+                this,
+                "${packageName}.fileprovider",
+                file
+            )
+            val resultIntent = Intent().apply {
+                data = uri
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            setResult(RESULT_OK, resultIntent)
+        } catch (_: Exception) {
+            // 降级：直接用文件路径的 Uri
+            val uri = Uri.fromFile(file)
+            val resultIntent = Intent().apply {
+                data = uri
+            }
+            setResult(RESULT_OK, resultIntent)
+        }
+        finishWithSlideBack()
     }
+
+    /** 导出受限路径到应用外部目录; 失败返回 null */
+    private suspend fun exportLocalCopy(fileItem: FileItem): File? =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                ShizukuFs.ensureLocalFile(
+                    this@MainActivity,
+                    fileItem.path,
+                    fileItem.name,
+                    fileItem.size,
+                    fileItem.lastModified
+                )
+            }.getOrNull()
+        }
 
     /**
      * 执行保存操作：将分享的文件写入当前浏览的目录
@@ -439,7 +483,11 @@ class MainActivity : ComponentActivity() {
         exitingCompletely = true
         Log.i(TAG, "exit requested: stop media service and remove task")
         // 先停掉媒体服务, 避免前台服务与媒体通知让进程继续存活
-        runCatching { stopService(Intent(this, AudioPlaybackService::class.java)) }
+        try {
+            stopService(Intent(this, AudioPlaybackService::class.java))
+        } catch (_: Exception) {
+            // 服务已停止时忽略
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(
                 OVERRIDE_TRANSITION_CLOSE,
@@ -490,36 +538,62 @@ class MainActivity : ComponentActivity() {
      * 分享文件或文件夹到其他 App (照搬 MaterialFiles 的 share())
      */
     private fun shareFiles(items: List<FileItem>) {
-        val targets = items.filter { File(it.path).exists() }
-        if (targets.isEmpty()) {
-            Toast.makeText(this, getString(R.string.share_no_files), Toast.LENGTH_SHORT).show()
-            return
-        }
-        try {
-            val uris = ArrayList<Uri>(targets.map { item ->
-                FileProvider.getUriForFile(this, "${packageName}.fileprovider", File(item.path))
-            })
-            val intent = if (uris.size == 1) {
-                val item = targets.first()
-                Intent(Intent.ACTION_SEND).apply {
-                    type = if (item.isDirectory) DIRECTORY_MIME_TYPE
-                    else me.huidoudour.file.manager.util.FileTypeUtil.getMimeType(item)
-                    putExtra(Intent.EXTRA_STREAM, uris[0])
-                }
-            } else {
-                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                    type = "*/*"
-                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        if (items.isEmpty()) return
+        viewModel.viewModelScope.launch {
+            // 受限路径先导出为本地副本; 目录无法导出, 跳过
+            val targets = withContext(Dispatchers.IO) {
+                items.mapNotNull { item ->
+                    val local = if (ShizukuFs.needsElevation(item.path)) {
+                        if (item.isDirectory) null else exportLocalCopy(item)
+                    } else {
+                        File(item.path).takeIf { it.exists() }
+                    }
+                    local?.let { item to it }
                 }
             }
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            startActivity(Intent.createChooser(intent, getString(R.string.share_files_title, uris.size)))
-        } catch (e: Exception) {
-            Toast.makeText(
-                this,
-                getString(R.string.share_failed, e.message ?: ""),
-                Toast.LENGTH_SHORT
-            ).show()
+            if (targets.isEmpty()) {
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.share_no_files),
+                    Toast.LENGTH_SHORT
+                ).show()
+                return@launch
+            }
+            try {
+                val uris = ArrayList<Uri>(targets.map { (_, file) ->
+                    FileProvider.getUriForFile(
+                        this@MainActivity,
+                        "${packageName}.fileprovider",
+                        file
+                    )
+                })
+                val intent = if (uris.size == 1) {
+                    val item = targets.first().first
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = if (item.isDirectory) DIRECTORY_MIME_TYPE
+                        else me.huidoudour.file.manager.util.FileTypeUtil.getMimeType(item)
+                        putExtra(Intent.EXTRA_STREAM, uris[0])
+                    }
+                } else {
+                    Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                        type = "*/*"
+                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    }
+                }
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(
+                    Intent.createChooser(
+                        intent,
+                        getString(R.string.share_files_title, uris.size)
+                    )
+                )
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    getString(R.string.share_failed, e.message ?: ""),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 
@@ -534,7 +608,27 @@ class MainActivity : ComponentActivity() {
             viewModel.navigateToDirectory(fileItem)
             return
         }
-        val file = File(fileItem.path)
+        // Android/data 内的文件对普通应用不可读: 先导出成本地副本再打开
+        if (ShizukuFs.needsElevation(fileItem.path)) {
+            viewModel.viewModelScope.launch {
+                val local = exportLocalCopy(fileItem)
+                if (local == null) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.file_read_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    openLocalFile(fileItem, local)
+                }
+            }
+            return
+        }
+        openLocalFile(fileItem, File(fileItem.path))
+    }
+
+    /** 打开普通路径或已导出的本地副本 */
+    private fun openLocalFile(fileItem: FileItem, file: File) {
         if (!file.exists()) {
             Toast.makeText(this, getString(R.string.file_not_found), Toast.LENGTH_SHORT).show()
             return
@@ -555,18 +649,17 @@ class MainActivity : ComponentActivity() {
                 if (containsApk) {
                     installPackage(file)
                 } else {
-                    openFileWithViewer(fileItem)
+                    openFileWithViewer(fileItem, file)
                 }
             }
             return
         }
 
-        openFileWithViewer(fileItem)
+        openFileWithViewer(fileItem, file)
     }
 
     /** 使用其他 App 打开文件 (ACTION_VIEW) */
-    private fun openFileWithViewer(fileItem: FileItem) {
-        val file = File(fileItem.path)
+    private fun openFileWithViewer(fileItem: FileItem, file: File = File(fileItem.path)) {
         try {
             val uri: Uri = FileProvider.getUriForFile(
                 this,
@@ -598,7 +691,26 @@ class MainActivity : ComponentActivity() {
      */
     private fun openWith(fileItem: FileItem) {
         if (fileItem.isDirectory) return
-        val file = File(fileItem.path)
+        if (ShizukuFs.needsElevation(fileItem.path)) {
+            viewModel.viewModelScope.launch {
+                val local = exportLocalCopy(fileItem)
+                if (local == null) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.file_read_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    openLocalWith(fileItem, local)
+                }
+            }
+            return
+        }
+        openLocalWith(fileItem, File(fileItem.path))
+    }
+
+    /** 用系统"打开方式"选择器打开本地文件 */
+    private fun openLocalWith(fileItem: FileItem, file: File) {
         if (!file.isFile) {
             Toast.makeText(this, getString(R.string.file_not_found), Toast.LENGTH_SHORT).show()
             return

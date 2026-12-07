@@ -109,10 +109,12 @@ object CrashLogStore {
      * xCrash 报告由库自身按 Java/Native/ANR 各 10 份的上限维护，这里不重复处理。
      */
     fun prune(context: Context) {
-        runCatching {
+        try {
             acraFiles(context)
                 .drop(MAX_REPORTS)
                 .forEach { it.delete() }
+        } catch (_: Exception) {
+            // 清理失败不影响应用启动
         }
     }
 

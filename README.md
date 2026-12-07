@@ -16,12 +16,31 @@
 - 支持被其他 App 调起新建/导出文件（`CREATE_DOCUMENT`）
 - APK / XAPK / APKS / APKM 通过 `io.github.huidoudour.Installer` 安装
 - 点开 ZIP 时快速检查（仅读中央目录、最多两层）是否内含 APK，含则直接发起安装
+- 接入 Shizuku：授权后可在应用内浏览、增删改查 `Android/data` 与 `Android/obb`
 
 ## 技术栈
 
 - Kotlin + Jetpack Compose (Material 3)
 - MVVM (ViewModel + StateFlow)
 - Coil（缩略图加载）
+
+## Shizuku（访问 Android/data）
+
+Android 11 起，普通应用（即使已授予“所有文件访问权限”）也无法直接访问
+`Android/data` 与 `Android/obb`。本项目通过 [Shizuku](https://shizuku.rikka.app/)
+以 ADB shell / root 身份运行一个文件服务来读取这些目录。
+
+1. 安装并启动 Shizuku（Android 11+ 可通过无线调试启动，无需电脑）
+2. 在文件列表中进入内部存储 → `Android`，点击 `data`（或 `obb`）
+3. 首次访问会弹出 Shizuku 授权请求，授权成功后自动进入该目录
+
+也可以在 设置 → 高级访问 中查看状态或手动发起授权。
+
+实现要点：
+
+- `ShizukuManager` 负责授权状态、binder 生命周期与 `UserService` 绑定
+- `ShizukuFileService`（AIDL `IShizukuFileService`）在 shell 进程中执行文件操作
+- 预览/编辑受限文件时先导出到应用外部缓存，保存后再写回原路径
 
 ## 构建
 
@@ -37,6 +56,7 @@
 - [xCrash](https://github.com/iqiyi/xCrash) — 源码使用
 - [SQLite3](https://github.com/sqlite/sqlite) — 源码使用
 - [Sora Editor](https://github.com/Rosemoe/sora-editor) — 大文件文本编辑器（LGPL-2.1）
+- [Shizuku-API](https://github.com/RikkaApps/Shizuku-API) — Android/data 访问
 
 > 若涉及到侵权，请联系我<br>
 > 本项目项目参考设计遵循上游项目的开源协议

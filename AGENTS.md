@@ -16,6 +16,7 @@ FileManager：使用 Kotlin + Jetpack Compose 编写的轻量级 Android 文件�
 - **工具层** (`util/`)：排序、类型判断、文件操作、媒体探测、歌词、崩溃日志存储、安装用 FileProvider
 - **播放层** (`playback/`)：`AudioPlaybackService` 基于 Media3 提供后台播放
 - **签名层** (`signing/`)：读取 JKS/内置测试密钥，用 apksig 对 APK 重新签名
+- **Shizuku 层** (`shizuku/` + `util/ShizukuManager.kt` + `util/ShizukuFs.kt`)：通过 Shizuku `UserService`（AIDL `IShizukuFileService`）以 shell/root 身份读写 `Android/data`、`Android/obb`；受限文件预览/编辑先导出到应用外部缓存，保存后再写回原路径
 - **崩溃采集**：ACRA 捕获 Java 崩溃，`:dependent:xCrash`（源码模块）捕获 native 崩溃，`CrashLogStore` 统一落盘并在 UI 展示
 - **本地源码依赖**：`:dependent:SQLite`、`:dependent:xCrash` 以 project 依赖编译，`assemble*` / `install*` 任务会自动先构建它们
 
@@ -27,6 +28,7 @@ FileManager/
 │   ├── libs/ffmpeg-kit.aar         本地 FFmpeg AAR（媒体探测）
 │   ├── aar/                        可选本地 AAR 目录，存在时自动打入
 │   └── src/main/                   AndroidManifest、assets、res、keepRules
+│       ├── aidl/                   Shizuku 文件服务接口定义
 │       └── java/me/huidoudour/file/manager/
 │           ├── MainActivity.kt     主要入口
 │           ├── FileManagerApp.kt   Application（ACRA 初始化）
@@ -34,7 +36,8 @@ FileManager/
 │           ├── viewmodel/          FileManagerViewModel（唯一 ViewModel）
 │           ├── ui/component/       主界面、设置、抽屉、预览/编辑/签名/崩溃对话框
 │           ├── ui/theme/           Material 3 主题
-│           ├── util/               排序、类型、文件操作、媒体探测、崩溃日志、FileProvider
+│           ├── util/               排序、类型、文件操作、媒体探测、崩溃日志、FileProvider、Shizuku 桥接
+│           ├── shizuku/            Shizuku 用户服务（AIDL 文件操作，以 shell/root 运行）
 │           ├── signing/            APK 签名
 │           └── playback/           音频后台播放服务
 ├── baseline/                       Baseline Profile 生成与启动基准（Macrobenchmark）

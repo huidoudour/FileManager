@@ -13,6 +13,8 @@
         <package android:name="io.github.huidoudour.Installer" />
         <!-- altApp 构建使用不同的 applicationId -->
         <package android:name="dev.huidoudour.installer" />
+        <!-- Shizuku (包可见性: 用于检测安装状态与跳转授权) -->
+        <package android:name="moe.shizuku.privileged.api" />
     </queries>
 
     <!-- 存储权限 -->
@@ -126,6 +128,15 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+
+        <!-- Shizuku 客户端 Provider: 建立与 Shizuku 服务的连接 (访问 Android/data 必需) -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <!-- 音频播放服务: 媒体会话 (系统媒体控制/通知栏) + 后台播放 -->
         <service

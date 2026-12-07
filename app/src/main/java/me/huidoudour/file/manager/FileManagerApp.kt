@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import java.io.File
 import me.huidoudour.file.manager.util.CrashLogStore
+import me.huidoudour.file.manager.util.ShizukuManager
 import org.acra.ACRA
 import org.acra.config.CoreConfigurationBuilder
 import org.acra.data.StringFormat
@@ -61,6 +62,8 @@ class FileManagerApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // 初始化 Shizuku: 监听 binder 状态并持有 shell 身份的文件服务
+        ShizukuManager.init(this)
         // 清理超出保留上限的旧报告，避免长期累积占用空间
         Thread({ CrashLogStore.prune(this) }, "crash-log-prune").start()
     }

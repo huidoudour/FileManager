@@ -18,6 +18,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.huidoudour.file.manager.R
@@ -25,6 +26,9 @@ import me.huidoudour.file.manager.model.FileItem
 import me.huidoudour.file.manager.util.FileOperationUtil
 import me.huidoudour.file.manager.util.FileSortUtil
 import me.huidoudour.file.manager.util.NaturalOrderComparator
+import me.huidoudour.file.manager.util.ShizukuFs
+import me.huidoudour.file.manager.util.ShizukuManager
+import me.huidoudour.file.manager.util.ShizukuState
 import me.huidoudour.file.manager.util.SortMode
 import java.io.File
 import java.text.SimpleDateFormat
@@ -48,6 +52,13 @@ data class DirStats(
     val fileCount: Int,
     val dirCount: Int,
     val finished: Boolean
+)
+
+/** 等待 Shizuku 授权成功后自动进入的目录 */
+private data class PendingElevatedNavigation(
+    val path: String,
+    val recordHistory: Boolean,
+    val fromPath: String
 )
 
 /** 保存模式传入的数据 */
@@ -117,6 +128,10 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    /** 当前错误是否由缺少 Shizuku 授权导致 (UI 据此显示"去授权"按钮) */
+    private val _requiresShizuku = MutableStateFlow(false)
+    val requiresShizuku: StateFlow<Boolean> = _requiresShizuku.asStateFlow()
 
     private val _sortMode = MutableStateFlow(SortMode.NAME)
     val sortMode: StateFlow<SortMode> = _sortMode.asStateFlow()
@@ -243,7 +258,38 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     private val _createDocumentName = MutableStateFlow("")
     val createDocumentName: StateFlow<String> = _createDocumentName.asStateFlow()
 
+    /** 点击 Android/data 后等待授权再自动进入的目标目录 */
+    @Volatile
+    private var pendingElevatedNavigation: PendingElevatedNavigation? = null
+
     init {
+        // 授权成功后自动进入此前点击的受限目录
+        viewModelScope.launch {
+            ShizukuManager.state.collect { state ->
+                if (state == ShizukuState.READY) {
+                    val pending = pendingElevatedNavigation
+                    if (pending != null) {
+                        pendingElevatedNavigation = null
+                        // 授权对话框期间未离开原目录时才自动跳转
+                        if (_currentPath.value == pending.fromPath) {
+                            loadDirectory(pending.path, pending.recordHistory)
+                        }
+                    } else {
+                        // 在设置页完成授权后, 当前列表中的 data/obb 立即取消标红
+                        markRestrictedRootsReadable()
+                    }
+                }
+            }
+        }
+        // 用户拒绝授权时给出提示
+        viewModelScope.launch {
+            ShizukuManager.permissionResult.collect { granted ->
+                if (!granted && pendingElevatedNavigation != null) {
+                    pendingElevatedNavigation = null
+                    _toastMessage.value = str(R.string.shizuku_permission_denied)
+                }
+            }
+        }
         // 主线程仅派发，I/O 完全在后台
         viewModelScope.launch(Dispatchers.IO) {
             val startPath = getSavedPath()
@@ -299,6 +345,9 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
      * @return 创建成功的文件；目录不可写或创建失败时返回 null
      */
     suspend fun createDocumentInCurrentDir(): File? = withContext(Dispatchers.IO) {
+        // 新建文档需要把 FileProvider URI 交给调用方持续写入，Android/data 下的文件
+        // 无法由普通应用直接读写，这里不支持在该目录创建导出文件。
+        if (ShizukuFs.needsElevation(_currentPath.value)) return@withContext null
         val dir = File(_currentPath.value)
         if (!dir.isDirectory || !dir.canWrite()) return@withContext null
         try {
@@ -315,21 +364,44 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
      */
     suspend fun performSave(): Int = withContext(Dispatchers.IO) {
         val data = _saveData ?: return@withContext 0
-        val destDir = File(_currentPath.value)
+        val destDirPath = _currentPath.value
+        val elevated = ShizukuFs.needsElevation(destDirPath)
         val resolver = getApplication<Application>().contentResolver
+        // Android/data 下无法直接写入: 先写到应用外部临时目录, 再由 Shizuku 服务复制过去
+        val tempDir = if (elevated) {
+            getApplication<Application>().getExternalFilesDir("shizuku_tmp")?.apply { mkdirs() }
+        } else null
         var saved = 0
+
+        fun tempFile(): File {
+            val dir = tempDir ?: throw IllegalStateException("外部存储不可用")
+            return File(dir, "save_${System.nanoTime()}")
+        }
 
         // 保存 URI 文件 (去重: 相同 Uri 只写入一次, 防止同一文件被保存多份)
         for (uri in data.uris.distinct()) {
             try {
                 val name = queryDisplayName(uri, resolver)
-                val destFile = resolveDestFile(destDir, name)
-                resolver.openInputStream(uri)?.use { input ->
-                    destFile.outputStream().use { output ->
-                        input.copyTo(output)
+                if (elevated) {
+                    val temp = tempFile()
+                    try {
+                        resolver.openInputStream(uri)?.use { input ->
+                            temp.outputStream().use { output -> input.copyTo(output) }
+                        }
+                        val destPath = ShizukuFs.resolveUniquePath(destDirPath, name)
+                        if (ShizukuFs.copy(temp.absolutePath, destPath, overwrite = true)) saved++
+                    } finally {
+                        temp.delete()
                     }
+                } else {
+                    val destFile = resolveDestFile(File(destDirPath), name)
+                    resolver.openInputStream(uri)?.use { input ->
+                        destFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    saved++
                 }
-                saved++
             } catch (_: Exception) {
                 // 跳过失败的文件
             }
@@ -339,9 +411,19 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         if (!data.textContent.isNullOrBlank()) {
             try {
                 val textName = "shared_text_${System.currentTimeMillis()}.txt"
-                val textFile = File(destDir, textName)
-                textFile.writeText(data.textContent)
-                saved++
+                if (elevated) {
+                    val temp = tempFile()
+                    try {
+                        temp.writeText(data.textContent)
+                        val destPath = ShizukuFs.resolveUniquePath(destDirPath, textName)
+                        if (ShizukuFs.copy(temp.absolutePath, destPath, overwrite = true)) saved++
+                    } finally {
+                        temp.delete()
+                    }
+                } else {
+                    File(destDirPath, textName).writeText(data.textContent)
+                    saved++
+                }
             } catch (_: Exception) {
                 // 文本保存失败
             }
@@ -393,22 +475,41 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
      * @param recordHistory 加载成功后是否将原路径记入后退栈 (后退/前进导航时传 false)
      */
     fun loadDirectory(path: String, recordHistory: Boolean = true) {
+        // 点击 Android/data / obb: 未授权时先拉起 Shizuku 授权, 成功后自动进入
+        if (ShizukuFs.needsElevation(path) && !ShizukuFs.isReady()) {
+            requestElevatedAccess(path, recordHistory)
+            return
+        }
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
+            _requiresShizuku.value = false
             try {
                 val fileList = withContext(Dispatchers.IO) {
-                    val dir = File(path)
-                    if (!dir.exists() || !dir.isDirectory) {
-                        throw Exception(str(R.string.dir_not_accessible, path))
+                    // Android/data 与 Android/obb 交由 Shizuku 以 shell 身份读取
+                    if (ShizukuFs.needsElevation(path)) {
+                        if (!ShizukuFs.isReady()) {
+                            _requiresShizuku.value = true
+                            throw Exception(str(R.string.shizuku_access_required))
+                        }
+                        ShizukuFs.list(path, _showHidden.value)
+                    } else {
+                        val dir = File(path)
+                        if (!dir.exists() || !dir.isDirectory) {
+                            throw Exception(str(R.string.dir_not_accessible, path))
+                        }
+                        if (!dir.canRead()) {
+                            throw Exception(str(R.string.no_read_permission, path))
+                        }
+                        val items = dir.listFiles()
+                            ?.filter { _showHidden.value || !it.isHidden }
+                            ?.mapTo(mutableListOf()) { toFileItem(it) }
+                            ?: mutableListOf()
+                        // 部分 ROM 会在普通应用的 Android 目录列表中隐藏 data/obb,
+                        // 这里补上目录项, 点击后走 Shizuku 授权流程
+                        ensureAndroidFolders(path, items)
+                        items
                     }
-                    if (!dir.canRead()) {
-                        throw Exception(str(R.string.no_read_permission, path))
-                    }
-                    dir.listFiles()
-                        ?.filter { _showHidden.value || !it.isHidden }
-                        ?.map { toFileItem(it) }
-                        ?: emptyList()
                 }
                 val oldPath = _currentPath.value
                 if (recordHistory && oldPath != path) {
@@ -424,10 +525,60 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
                 saveCurrentPath()
             } catch (e: Exception) {
                 _errorMessage.value = e.message ?: str(R.string.unknown_error)
+                // 受限目录访问失败时, 引导用户检查 Shizuku 状态/授权
+                if (ShizukuFs.needsElevation(path)) {
+                    _requiresShizuku.value = true
+                }
                 _files.value = emptyList()
             } finally {
                 _isLoading.value = false
                 _isRefreshing.value = false
+            }
+        }
+    }
+
+    /** 已授权时把当前列表中的 Android/data、Android/obb 根目录标记为可读 (不再标红) */
+    private fun markRestrictedRootsReadable() {
+        val current = _files.value
+        if (current.isEmpty()) return
+        var changed = false
+        val updated = current.map { item ->
+            if (!item.canRead && ShizukuFs.isRestrictedRoot(item.path)) {
+                changed = true
+                item.copy(canRead = true, canWrite = true)
+            } else {
+                item
+            }
+        }
+        if (changed) _files.value = updated
+    }
+
+    /**
+     * 受限目录的授权入口: 已授权则直接加载; 未授权时发起请求并暂存目标目录。
+     * Shizuku 未运行/未安装时提示用户先启动或安装。
+     */
+    private fun requestElevatedAccess(path: String, recordHistory: Boolean) {
+        when (ShizukuManager.state.value) {
+            // 状态在判断与调用之间刚变为可用: 直接重试
+            ShizukuState.READY -> loadDirectory(path, recordHistory)
+
+            ShizukuState.NO_PERMISSION -> {
+                pendingElevatedNavigation = PendingElevatedNavigation(
+                    path = path,
+                    recordHistory = recordHistory,
+                    fromPath = _currentPath.value
+                )
+                _requiresShizuku.value = false
+                if (!ShizukuManager.requestPermission()) {
+                    pendingElevatedNavigation = null
+                    _requiresShizuku.value = true
+                    _errorMessage.value = str(R.string.shizuku_access_required)
+                }
+            }
+
+            else -> {
+                _requiresShizuku.value = true
+                _errorMessage.value = str(R.string.shizuku_access_required)
             }
         }
     }
@@ -449,7 +600,10 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
      * 进入子目录
      */
     fun navigateToDirectory(fileItem: FileItem) {
-        if (fileItem.isDirectory && fileItem.canRead) {
+        // 受限目录对普通应用不可读, 但点击时应交由 loadDirectory 触发授权流程
+        if (fileItem.isDirectory &&
+            (fileItem.canRead || ShizukuFs.needsElevation(fileItem.path))
+        ) {
             clearSelection()
             loadDirectory(fileItem.path)
         }
@@ -463,9 +617,15 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         if (currentPath == storageRoot || currentPath == "/") return false
 
         val parentFile = File(currentPath).parentFile
-        if (parentFile != null && parentFile.canRead()) {
-            loadDirectory(parentFile.absolutePath)
-            return true
+        if (parentFile != null) {
+            val parentPath = parentFile.absolutePath
+            // Android/data 内部目录对普通应用不可读, 但可以通过 Shizuku 返回
+            val accessible = parentFile.canRead() ||
+                (ShizukuFs.needsElevation(parentPath) && ShizukuFs.isReady())
+            if (accessible) {
+                loadDirectory(parentPath)
+                return true
+            }
         }
         return false
     }
@@ -558,6 +718,7 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     /** 清除错误信息 */
     fun clearError() {
         _errorMessage.value = null
+        _requiresShizuku.value = false
     }
 
     /**
@@ -576,26 +737,66 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         val saved = prefs.getString(KEY_LAST_PATH, null)
         if (saved != null) {
             val dir = File(saved)
-            if (dir.exists() && dir.isDirectory && dir.canRead()) {
-                return saved
+            val accessible = if (ShizukuFs.needsElevation(saved)) {
+                ShizukuFs.isReady()
+            } else {
+                dir.exists() && dir.isDirectory && dir.canRead()
             }
+            if (accessible) return saved
         }
         return storageRoot
     }
 
+    /** 浏览 Android 目录时补全 data/obb (系统可能对普通应用隐藏) */
+    private fun ensureAndroidFolders(path: String, items: MutableList<FileItem>) {
+        val androidDir = path.trimEnd('/')
+        if (!androidDir.endsWith("/Android") ||
+            !ShizukuFs.needsElevation("$androidDir/data")
+        ) {
+            return
+        }
+        // 已授权时按可读展示, 避免目录名被标红
+        val granted = ShizukuFs.isReady()
+        for (name in listOf("data", "obb")) {
+            if (items.any { it.name == name }) continue
+            items.add(
+                FileItem(
+                    name = name,
+                    path = "$androidDir/$name",
+                    parentPath = androidDir,
+                    isDirectory = true,
+                    size = 0L,
+                    lastModified = 0L,
+                    canRead = granted,
+                    canWrite = granted,
+                    isHidden = false
+                )
+            )
+        }
+    }
+
     /** File -> FileItem 转换 */
-    private fun toFileItem(file: File): FileItem = FileItem(
-        name = file.name,
-        path = file.absolutePath,
-        parentPath = file.parent ?: "",
-        isDirectory = file.isDirectory,
-        size = if (file.isFile) file.length() else 0L,
-        lastModified = file.lastModified(),
-        extension = if (file.isFile) file.extension else "",
-        canRead = file.canRead(),
-        canWrite = file.canWrite(),
-        isHidden = file.isHidden
-    )
+    private fun toFileItem(file: File): FileItem {
+        val path = file.absolutePath
+        // Android/data、Android/obb 根目录对普通应用 stat 可能失败, 但仍应按目录展示,
+        // 点击后由 loadDirectory 触发 Shizuku 授权
+        val restrictedRoot = ShizukuFs.isRestrictedRoot(path)
+        val isDirectory = file.isDirectory || restrictedRoot
+        // 已获得 Shizuku 授权时, data/obb 根目录按可读展示 (不再标红)
+        val elevatedReadable = restrictedRoot && ShizukuFs.isReady()
+        return FileItem(
+            name = file.name,
+            path = path,
+            parentPath = file.parent ?: "",
+            isDirectory = isDirectory,
+            size = if (!isDirectory && file.isFile) file.length() else 0L,
+            lastModified = file.lastModified(),
+            extension = if (!isDirectory && file.isFile) file.extension else "",
+            canRead = file.canRead() || elevatedReadable,
+            canWrite = file.canWrite() || elevatedReadable,
+            isHidden = file.isHidden
+        )
+    }
 
     // =========================================================================
     //  多选
@@ -685,14 +886,22 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     /** 请求粘贴: 检测冲突, 有冲突则先弹窗确认 */
     fun requestPaste() {
         val clip = _clipboard.value ?: return
-        val destDir = File(_currentPath.value)
-        val conflicts = clip.items
-            .filter { File(destDir, File(it.path).name).exists() }
-            .map { it.name }
-        if (conflicts.isNotEmpty()) {
-            _pasteConflicts.value = conflicts
-        } else {
-            performPaste(overwrite = false)
+        val destDirPath = _currentPath.value
+        viewModelScope.launch(Dispatchers.IO) {
+            // Shizuku 不可用时不阻塞粘贴流程, 具体失败在 performPaste 中统计
+            val conflicts = runCatching {
+                clip.items.mapNotNull { item ->
+                    val destPath = childPath(destDirPath, File(item.path).name)
+                    if (ShizukuFs.exists(destPath)) item.name else null
+                }
+            }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) {
+                if (conflicts.isNotEmpty()) {
+                    _pasteConflicts.value = conflicts
+                } else {
+                    performPaste(overwrite = false)
+                }
+            }
         }
     }
 
@@ -708,36 +917,39 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun performPaste(overwrite: Boolean) {
         val clip = _clipboard.value ?: return
-        val destDir = File(_currentPath.value)
+        val destDirPath = _currentPath.value
         val title = if (clip.isCut) str(R.string.moving) else str(R.string.copying)
         viewModelScope.launch {
             _operationProgress.value = OperationProgress(title, "", 0, clip.items.size)
             var failed = 0
             withContext(Dispatchers.IO) {
                 clip.items.forEachIndexed { index, item ->
-                    val src = File(item.path)
+                    val srcPath = item.path
                     _operationProgress.value =
-                        OperationProgress(title, src.name, index, clip.items.size)
-                    if (!src.exists()) {
+                        OperationProgress(title, item.name, index, clip.items.size)
+                    if (!ShizukuFs.exists(srcPath)) {
                         failed++
                         return@forEachIndexed
                     }
-                    // 禁止把目录粘贴到自己内部
-                    if (FileOperationUtil.isSubPath(src, destDir)) {
-                        failed++
-                        return@forEachIndexed
-                    }
-                    val dest = File(destDir, src.name)
+                    val destPath = childPath(destDirPath, File(srcPath).name)
                     // 同一位置粘贴直接跳过
-                    if (src.absolutePath == dest.absolutePath) return@forEachIndexed
-                    if (dest.exists()) {
+                    if (srcPath == destPath) return@forEachIndexed
+                    // 禁止把目录粘贴到自己内部 (受限目录无法用 File.isDirectory 判断, 改为纯路径比较)
+                    if (isSameOrChildPath(srcPath, destPath)) {
+                        failed++
+                        return@forEachIndexed
+                    }
+                    if (ShizukuFs.exists(destPath)) {
                         if (!overwrite) return@forEachIndexed
-                        FileOperationUtil.deleteRecursively(dest)
+                        if (!ShizukuFs.delete(destPath)) {
+                            failed++
+                            return@forEachIndexed
+                        }
                     }
                     val ok = if (clip.isCut) {
-                        FileOperationUtil.move(src, dest)
+                        ShizukuFs.move(srcPath, destPath, overwrite = true)
                     } else {
-                        FileOperationUtil.copyRecursively(src, dest)
+                        ShizukuFs.copy(srcPath, destPath, overwrite = true)
                     }
                     if (!ok) failed++
                 }
@@ -749,6 +961,16 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
                 else str(R.string.operation_failed_items, failed)
             refresh()
         }
+    }
+
+    /** 拼接子路径 (兼容根路径以 / 结尾与常规路径) */
+    private fun childPath(dir: String, name: String): String =
+        if (dir.endsWith('/')) "$dir$name" else "$dir/$name"
+
+    /** candidate 是否等于 parent 或位于 parent 内部 */
+    private fun isSameOrChildPath(parent: String, candidate: String): Boolean {
+        val base = parent.trimEnd('/')
+        return candidate == base || candidate.startsWith("$base/")
     }
 
     // =========================================================================
@@ -764,7 +986,12 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
                 items.forEachIndexed { index, item ->
                     _operationProgress.value =
                         OperationProgress(str(R.string.deleting), item.name, index, items.size)
-                    if (!FileOperationUtil.deleteRecursively(File(item.path))) failed++
+                    val ok = if (ShizukuFs.needsElevation(item.path)) {
+                        ShizukuFs.delete(item.path)
+                    } else {
+                        FileOperationUtil.deleteRecursively(File(item.path))
+                    }
+                    if (!ok) failed++
                 }
             }
             _operationProgress.value = null
@@ -778,17 +1005,18 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
 
     fun renameFile(item: FileItem, newName: String) {
         viewModelScope.launch(Dispatchers.IO) {
-            val src = File(item.path)
-            val dest = File(src.parentFile, newName)
+            val parentPath = File(item.path).parent ?: ""
+            val destPath = childPath(parentPath, newName)
             when {
                 newName.isBlank() -> _toastMessage.value = str(R.string.name_empty)
-                dest.exists() -> _toastMessage.value = str(R.string.name_exists)
-                !src.renameTo(dest) -> _toastMessage.value = str(R.string.rename_failed)
+                ShizukuFs.exists(destPath) -> _toastMessage.value = str(R.string.name_exists)
+                !ShizukuFs.move(item.path, destPath, overwrite = false) ->
+                    _toastMessage.value = str(R.string.rename_failed)
                 else -> {
                     // 同步更新收藏中的旧路径
                     if (item.path in _favorites.value) {
                         toggleFavorite(item.path)
-                        toggleFavorite(dest.absolutePath)
+                        toggleFavorite(destPath)
                     }
                     _toastMessage.value = str(R.string.renamed_to, newName)
                 }
@@ -808,15 +1036,15 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
 
     private fun createItem(name: String, isFolder: Boolean) {
         viewModelScope.launch(Dispatchers.IO) {
-            val target = File(_currentPath.value, name)
+            val targetPath = childPath(_currentPath.value, name)
             when {
                 name.isBlank() -> _toastMessage.value = str(R.string.name_empty)
-                target.exists() -> _toastMessage.value = str(R.string.name_exists)
+                ShizukuFs.exists(targetPath) -> _toastMessage.value = str(R.string.name_exists)
                 else -> {
-                    val ok = try {
-                        if (isFolder) target.mkdirs() else target.createNewFile()
-                    } catch (_: Exception) {
-                        false
+                    val ok = if (isFolder) {
+                        ShizukuFs.createDirectory(targetPath)
+                    } else {
+                        ShizukuFs.createFile(targetPath)
                     }
                     _toastMessage.value =
                         if (ok) str(R.string.created_item, name) else str(R.string.create_failed)
@@ -895,25 +1123,38 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
             _isRefreshing.value = false
             return
         }
+        val rootPath = _currentPath.value
         searchJob = viewModelScope.launch(Dispatchers.IO) {
             _isSearchLoading.value = true
-            val results = mutableListOf<FileItem>()
-            val queue = ArrayDeque<File>().apply { add(File(_currentPath.value)) }
             val showHidden = _showHidden.value
-            while (queue.isNotEmpty() && results.size < MAX_SEARCH_RESULTS) {
-                ensureActive()
-                val dir = queue.removeFirst()
-                val children = dir.listFiles() ?: continue
-                for (child in children) {
-                    if (!showHidden && child.isHidden) continue
-                    if (child.isDirectory) queue.add(child)
-                    if (child.name.contains(query, ignoreCase = true)) {
-                        results.add(toFileItem(child))
-                        if (results.size >= MAX_SEARCH_RESULTS) break
+            val results = try {
+                if (ShizukuFs.needsElevation(rootPath)) {
+                    // Android/data 内由 shell 进程递归搜索, 一次性返回结果
+                    ShizukuFs.search(rootPath, query, showHidden, MAX_SEARCH_RESULTS)
+                } else {
+                    val collected = mutableListOf<FileItem>()
+                    val queue = ArrayDeque<File>().apply { add(File(rootPath)) }
+                    while (queue.isNotEmpty() && collected.size < MAX_SEARCH_RESULTS) {
+                        ensureActive()
+                        val dir = queue.removeFirst()
+                        val children = dir.listFiles() ?: continue
+                        for (child in children) {
+                            if (!showHidden && child.isHidden) continue
+                            if (child.isDirectory) queue.add(child)
+                            if (child.name.contains(query, ignoreCase = true)) {
+                                collected.add(toFileItem(child))
+                                if (collected.size >= MAX_SEARCH_RESULTS) break
+                            }
+                        }
+                        // 增量刷新结果
+                        _searchResults.value = collected.toList()
                     }
+                    collected
                 }
-                // 增量刷新结果
-                _searchResults.value = results.toList()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
             }
             _searchResults.value = FileSortUtil.sort(
                 results, _sortMode.value, _sortAscending.value, _sortDirectoriesFirst.value
@@ -997,10 +1238,13 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
     private fun computeAndCacheSize(path: String) {
         sizeComputeJob?.cancel()
         sizeComputeJob = viewModelScope.launch(Dispatchers.IO) {
-            val dir = File(path)
-            if (!dir.exists() || !dir.isDirectory) return@launch
-            val (size, fileCount, dirCount) =
+            val (size, fileCount, dirCount) = if (ShizukuFs.needsElevation(path)) {
+                runCatching { ShizukuFs.statTree(path) }.getOrNull() ?: return@launch
+            } else {
+                val dir = File(path)
+                if (!dir.exists() || !dir.isDirectory) return@launch
                 FileOperationUtil.computeStats(dir) { isActive }
+            }
             if (!isActive) return@launch
             val stats = DirStats(size, fileCount, dirCount, finished = true)
             val newCache = _folderSizeCache.value.toMutableMap()
@@ -1046,7 +1290,9 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
             val dirCount = parts[3].toIntOrNull() ?: continue
             val cachedLm = parts[4].toLongOrNull() ?: continue
             if (path !in pinned) continue
-            val currentLm = File(path).lastModified()
+            // Android/data 内的路径无法用 File 取修改时间, 启动后重新统计一次
+            val currentLm = if (ShizukuFs.needsElevation(path)) -1L
+            else File(path).lastModified()
             if (currentLm == cachedLm) {
                 restored[path] = DirStats(size, fileCount, dirCount, finished = true)
             } else {
@@ -1076,10 +1322,16 @@ class FileManagerViewModel(application: Application) : AndroidViewModel(applicat
         if (item.isDirectory) {
             _propertiesStats.value = DirStats(0L, 0, 0, finished = false)
             statsJob = viewModelScope.launch(Dispatchers.IO) {
-                val (size, fileCount, dirCount) =
-                    FileOperationUtil.computeStats(File(item.path)) { isActive }
-                if (isActive) {
-                    _propertiesStats.value = DirStats(size, fileCount, dirCount, finished = true)
+                val stats = if (ShizukuFs.needsElevation(item.path)) {
+                    runCatching { ShizukuFs.statTree(item.path) }.getOrNull()
+                } else {
+                    val (size, fileCount, dirCount) =
+                        FileOperationUtil.computeStats(File(item.path)) { isActive }
+                    Triple(size, fileCount, dirCount)
+                }
+                if (stats != null && isActive) {
+                    _propertiesStats.value =
+                        DirStats(stats.first, stats.second, stats.third, finished = true)
                 }
             }
         } else {

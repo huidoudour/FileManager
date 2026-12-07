@@ -79,6 +79,7 @@ import me.huidoudour.file.manager.ui.theme.FileTintPdf
 import me.huidoudour.file.manager.ui.theme.FileTintVideo
 import me.huidoudour.file.manager.util.FileCategory
 import me.huidoudour.file.manager.util.FileTypeUtil
+import me.huidoudour.file.manager.util.ShizukuFs
 import me.huidoudour.file.manager.viewmodel.FileManagerViewModel
 import java.io.File
 
@@ -289,7 +290,8 @@ fun FileItemRow(
                     )
                 }
                 // 图片 / 视频缩略图 (圆角, 失败时回落为类型图标)
-                showThumbnails &&
+                // Android/data 内的文件普通应用无法读取, 缩略图直接回落为类型图标
+                showThumbnails && !ShizukuFs.needsElevation(fileItem.path) &&
                     (category == FileCategory.IMAGE || category == FileCategory.VIDEO) -> {
                     AsyncImage(
                         model = ImageRequest.Builder(context)

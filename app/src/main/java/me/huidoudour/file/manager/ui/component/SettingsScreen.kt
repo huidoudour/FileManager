@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material3.AlertDialog
@@ -62,6 +63,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,8 +81,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.huidoudour.file.manager.R
 import me.huidoudour.file.manager.util.CrashLogStore
+import me.huidoudour.file.manager.util.ShizukuManager
+import me.huidoudour.file.manager.util.ShizukuState
 import me.huidoudour.file.manager.viewmodel.ThemeMode
-import java.io.File
 
 /** 设置页内部的二级子页面 (与主页做 AnimatedContent 联动过渡) */
 private enum class SettingsSubPage {
@@ -120,6 +123,8 @@ fun SettingsScreen(
     var subPage by remember { mutableStateOf(SettingsSubPage.HOME) }
 
     val context = LocalContext.current
+    val shizukuState by ShizukuManager.state.collectAsState()
+    val shizukuServiceReady by ShizukuManager.serviceReady.collectAsState()
     var crashLogs by remember { mutableStateOf<List<CrashLogStore.CrashLog>>(emptyList()) }
     var showCrashLogsDialog by remember { mutableStateOf(false) }
     var selectedCrashLog by remember { mutableStateOf<CrashLogStore.CrashLog?>(null) }
@@ -216,6 +221,15 @@ fun SettingsScreen(
                 themeMode = themeMode,
                 showThumbnails = showThumbnails,
                 showHidden = showHidden,
+                shizukuSubtitle = shizukuState.subtitle(),
+                shizukuConnected = shizukuState == ShizukuState.READY && shizukuServiceReady,
+                onShizukuClick = {
+                    when (shizukuState) {
+                        ShizukuState.NO_PERMISSION -> ShizukuManager.requestPermission()
+                        ShizukuState.READY -> Unit
+                        else -> ShizukuManager.openShizukuApp()
+                    }
+                },
                 crashLogCount = crashLogs.size,
                 scrollState = settingsScrollState,
                 onShowThumbnailsChange = onShowThumbnailsChange,
@@ -295,6 +309,9 @@ private fun SettingsHomePage(
     themeMode: ThemeMode,
     showThumbnails: Boolean,
     showHidden: Boolean,
+    shizukuSubtitle: String,
+    shizukuConnected: Boolean,
+    onShizukuClick: () -> Unit,
     crashLogCount: Int,
     scrollState: ScrollState,
     onShowThumbnailsChange: (Boolean) -> Unit,
@@ -381,6 +398,28 @@ private fun SettingsHomePage(
                             checked = showHidden,
                             onCheckedChange = onShowHiddenChange
                         )
+                    }
+                )
+            }
+
+            // Shizuku: 访问 Android/data 与 Android/obb 的授权入口
+            SettingsSection(R.string.settings_section_shizuku) {
+                SettingsItem(
+                    icon = Icons.Filled.Security,
+                    title = stringResource(R.string.shizuku_title),
+                    subtitle = shizukuSubtitle,
+                    onClick = onShizukuClick,
+                    showDivider = false,
+                    trailing = {
+                        if (shizukuConnected) {
+                            Text(
+                                text = stringResource(R.string.shizuku_connected),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            ChevronTrailing()
+                        }
                     }
                 )
             }
@@ -542,6 +581,18 @@ private fun ChevronTrailing() {
     )
 }
 
+/** Shizuku 状态文案 */
+@Composable
+private fun ShizukuState.subtitle(): String = stringResource(
+    when (this) {
+        ShizukuState.UNAVAILABLE -> R.string.shizuku_state_unavailable
+        ShizukuState.NOT_RUNNING -> R.string.shizuku_state_not_running
+        ShizukuState.NO_PERMISSION -> R.string.shizuku_state_no_permission
+        ShizukuState.READY -> R.string.shizuku_state_ready
+        ShizukuState.UNSUPPORTED -> R.string.shizuku_state_unsupported
+    }
+)
+
 /** 主题模式文案 */
 @StringRes
 private fun themeModeLabelRes(mode: ThemeMode): Int = when (mode) {
@@ -647,7 +698,8 @@ private fun SidebarDirsDialog(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 quickDirs.forEach { dir ->
-                    val exists = remember(dir.path) { File(dir.path).exists() }
+                    // Android/data、Android/obb 普通应用无法 stat, 直接视为可用
+                    val exists = remember(dir.path) { dir.isAvailable() }
                     val hidden = dir.id in hiddenQuickDirs
                     val badgeContainer = if (exists) {
                         MaterialTheme.colorScheme.secondaryContainer

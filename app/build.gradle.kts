@@ -94,6 +94,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        aidl = true
     }
 
     packaging {
@@ -185,6 +186,9 @@ dependencies {
     implementation(libs.apksig)
     // 大文件文本编辑: 行虚拟化的代码编辑器 (View 体系, Compose AndroidView 嵌入)
     implementation(libs.sora.editor)
+    // Shizuku: 以 shell/root 身份运行 UserService, 用于访问 Android/data 与 Android/obb
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
     implementation(project(":dependent:xCrash"))
     implementation(project(":dependent:SQLite"))
     // 图标资源集中管理模块 (非 launcher 图标全部存放于此)
