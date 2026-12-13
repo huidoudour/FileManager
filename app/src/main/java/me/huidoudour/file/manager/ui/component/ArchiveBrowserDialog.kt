@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -261,7 +262,14 @@ fun ArchiveBrowserDialog(
     }
 
     Dialog(
-        onDismissRequest = onDismiss,
+        // 返回键: 先逐级退回压缩包内的上级目录, 已在根目录时才关闭
+        onDismissRequest = {
+            if (currentDir.isNotEmpty()) {
+                currentDir = currentDir.substringBeforeLast('/', "")
+            } else {
+                onDismiss()
+            }
+        },
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
@@ -304,14 +312,6 @@ fun ArchiveBrowserDialog(
             modifier = Modifier.fillMaxSize(),
             topBar = {
                 TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = onDismiss) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.close)
-                            )
-                        }
-                    },
                     title = {
                         Column {
                             Text(
@@ -344,6 +344,13 @@ fun ArchiveBrowserDialog(
                             Icon(
                                 imageVector = Icons.Filled.Refresh,
                                 contentDescription = stringResource(R.string.db_refresh)
+                            )
+                        }
+                        // 关闭放在右上角, 与视频播放器的操作栏保持一致
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.close)
                             )
                         }
                     },
@@ -448,16 +455,18 @@ fun ArchiveBrowserDialog(
 
                     else -> {
                         LazyColumn(modifier = Modifier.fillMaxSize()) {
-                            if (currentDir.isNotEmpty()) {
-                                item(key = "__up__") {
+                            item(key = "__up__") {
+                                if (currentDir.isNotEmpty()) {
                                     ArchiveUpRow(
-                                        path = currentDir,
                                         onClick = {
                                             currentDir = currentDir.substringBeforeLast('/', "")
                                         }
                                     )
-                                    HorizontalDivider()
+                                } else {
+                                    // 已在压缩包根目录: 用 "." 占住首行高度, 避免误点到第一个条目
+                                    ArchiveRootPlaceholderRow()
                                 }
+                                HorizontalDivider()
                             }
                             items(nodes, key = { it.fullPath }) { node ->
                                 ArchiveEntryRow(
@@ -611,32 +620,49 @@ fun ArchiveBrowserDialog(
 }
 
 @Composable
-private fun ArchiveUpRow(path: String, onClick: () -> Unit) {
+private fun ArchiveUpRow(onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(id = FileTypeUtil.getFileIconRes(true, "")),
-            contentDescription = null,
+        Box(
             modifier = Modifier.size(28.dp),
-            tint = MaterialTheme.colorScheme.primary
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column {
+            contentAlignment = Alignment.Center
+        ) {
             Text(
-                text = stringResource(R.string.archive_up),
-                style = MaterialTheme.typography.bodyLarge
+                text = "…",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.primary
             )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = stringResource(R.string.archive_up),
+            style = MaterialTheme.typography.bodyLarge
+        )
+    }
+}
+
+@Composable
+private fun ArchiveRootPlaceholderRow() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .clearAndSetSemantics { },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(28.dp),
+            contentAlignment = Alignment.Center
+        ) {
             Text(
-                text = path,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                text = ".",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
             )
         }
     }
@@ -667,24 +693,13 @@ private fun ArchiveEntryRow(node: ArchiveNode, busy: Boolean, onClick: () -> Uni
             }
         )
         Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = node.name,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = if (node.isDirectory) {
-                    stringResource(R.string.archive_folder)
-                } else {
-                    FileItem.formatSize(node.size)
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-        }
+        Text(
+            text = node.name,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
         when {
             busy -> CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
