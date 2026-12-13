@@ -96,6 +96,7 @@ import java.io.File
 enum class FileAction(val labelRes: Int) {
     EDIT(R.string.action_edit),
     OPEN_WITH(R.string.action_open_with),
+    VIEW_ARCHIVE(R.string.action_view_archive),
     SIGN_APK(R.string.action_sign_apk),
     COPY(R.string.action_copy),
     CUT(R.string.action_cut),
@@ -446,6 +447,10 @@ private fun FileActionMenu(
             add(FileAction.EDIT.labelRes to FileAction.EDIT)
             // 打开方式紧跟编辑; APK 额外提供签名 (交给 ApkSign 的分享签名对话框)
             add(FileAction.OPEN_WITH.labelRes to FileAction.OPEN_WITH)
+            // 压缩包: 内置浏览/解压 (rar、7z 等系统无法处理的格式也支持)
+            if (FileTypeUtil.isArchiveExtension(item.extension)) {
+                add(FileAction.VIEW_ARCHIVE.labelRes to FileAction.VIEW_ARCHIVE)
+            }
             if (item.extension.equals("apk", ignoreCase = true)) {
                 add(FileAction.SIGN_APK.labelRes to FileAction.SIGN_APK)
             }

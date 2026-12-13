@@ -37,7 +37,9 @@ object FileTypeUtil {
     )
     private val pdfExtensions = setOf("pdf")
     private val archiveExtensions = setOf(
-        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "lz4", "zst"
+        "zip", "rar", "7z", "tar", "gz", "bz2", "xz", "lz4", "zst",
+        // tar 的常用复合扩展名, 部分工具会直接使用
+        "tgz", "tbz", "tbz2", "txz", "tzst", "tlz4"
     )
     private val codeExtensions = setOf(
         "kt", "java", "py", "js", "ts", "html", "css", "c", "cpp", "h", "hpp",
@@ -75,6 +77,10 @@ object FileTypeUtil {
     /** SQLite 数据库文件: 可在应用内浏览表结构并增删改数据 */
     fun isDatabaseExtension(extension: String): Boolean =
         extension.lowercase() in databaseExtensions
+
+    /** 压缩包文件: 可在应用内浏览条目并解压 (由 libarchive 提供格式支持) */
+    fun isArchiveExtension(extension: String): Boolean =
+        extension.lowercase() in archiveExtensions
 
     /**
      * 安装器使用的 MIME 类型，需与 io.github.huidoudour.Installer 的入口校验保持一致。
@@ -134,9 +140,14 @@ object FileTypeUtil {
      * 统一返回 icons 模块 AppIcons 中的矢量图标。
      */
     @DrawableRes
-    fun getFileIconRes(file: FileItem): Int = when {
-        file.isDirectory -> AppIcons.fileDirectory
-        else -> when (file.extension.lowercase()) {
+    fun getFileIconRes(file: FileItem): Int =
+        getFileIconRes(file.isDirectory, file.extension)
+
+    /** 按目录标志与扩展名取图标, 供压缩包条目等没有 [FileItem] 的场景复用 */
+    @DrawableRes
+    fun getFileIconRes(isDirectory: Boolean, extension: String): Int = when {
+        isDirectory -> AppIcons.fileDirectory
+        else -> when (extension.lowercase()) {
             in apkExtensions -> AppIcons.fileApk
             // zip 单独使用 ZIP 字样图标, 其余压缩包仍用通用压缩图标
             "zip" -> AppIcons.fileZip

@@ -178,8 +178,8 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.session)
     implementation(libs.androidx.media3.ui)
-    // implementation(libs.dev.ffmpegkit.min)
-    implementation(files("libs/ffmpeg-kit.aar"))
+    implementation(libs.dev.ffmpegkit.min)
+    //implementation(files("libs/ffmpeg-kit.aar"))
     implementation(libs.smart.exception.java)
 
     implementation(libs.acra.core)
@@ -189,6 +189,8 @@ dependencies {
     // Shizuku: 以 shell/root 身份运行 UserService, 用于访问 Android/data 与 Android/obb
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    // 压缩包读取/解压: 基于 libarchive, 支持 zip / rar / 7z / tar 等格式
+    implementation(libs.libarchive)
     implementation(project(":dependent:xCrash"))
     implementation(project(":dependent:SQLite"))
     // 图标资源集中管理模块 (非 launcher 图标全部存放于此)

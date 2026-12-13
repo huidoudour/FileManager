@@ -97,6 +97,7 @@ private val licenseItems = listOf(
     LicenseItem(R.string.license_name_acra, "Apache License 2.0", R.string.license_desc_acra),
     LicenseItem(R.string.license_name_xcrash, "MIT License", R.string.license_desc_xcrash),
     LicenseItem(R.string.license_name_sqlite, "Public Domain", R.string.license_desc_sqlite),
+    LicenseItem(R.string.license_name_libarchive, "Apache License 2.0", R.string.license_desc_libarchive),
     LicenseItem(R.string.license_name_dtool, "MIT License", R.string.license_desc_dtool)
 )
 

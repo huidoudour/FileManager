@@ -141,9 +141,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.huidoudour.file.manager.R
 import me.huidoudour.file.manager.icons.AppIcons
@@ -245,6 +247,7 @@ fun FileListScreen(
     var previewTarget by remember { mutableStateOf<FileItem?>(null) }
     var editTarget by remember { mutableStateOf<FileItem?>(null) }
     var dbTarget by remember { mutableStateOf<FileItem?>(null) }
+    var archiveTarget by remember { mutableStateOf<FileItem?>(null) }
     var fabExpanded by remember { mutableStateOf(false) }
 
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -598,6 +601,16 @@ fun FileListScreen(
                 onOpenWith?.invoke(target)
             },
             onDismiss = { dbTarget = null }
+        )
+    }
+
+    // 压缩包: 浏览条目、解压单个文件到缓存打开、整体或当前目录解压
+    archiveTarget?.let { target ->
+        ArchiveBrowserDialog(
+            item = target,
+            onSaved = { viewModel.refresh() },
+            onOpenWith = { extracted -> onOpenWith?.invoke(extracted) },
+            onDismiss = { archiveTarget = null }
         )
     }
 
@@ -1134,6 +1147,30 @@ fun FileListScreen(
                                                                             FileTypeUtil.isTextExtension(fileItem.extension) ->
                                                                             editTarget = fileItem
 
+                                                                        // 压缩包: 打开内置浏览/解压;
+                                                                        // 内嵌 APK 的 zip 维持原有行为, 仍直接进入安装流程
+                                                                        !pickerMode && !saveMode &&
+                                                                            FileTypeUtil.isArchiveExtension(fileItem.extension) -> {
+                                                                            val zipFile = File(fileItem.path)
+                                                                            if (fileItem.extension.equals("zip", ignoreCase = true) &&
+                                                                                onInstallApk != null &&
+                                                                                !ShizukuFs.needsElevation(fileItem.path)
+                                                                            ) {
+                                                                                scope.launch {
+                                                                                    val containsApk = withContext(Dispatchers.IO) {
+                                                                                        FileTypeUtil.zipContainsApk(zipFile)
+                                                                                    }
+                                                                                    if (containsApk) {
+                                                                                        onInstallApk.invoke(zipFile)
+                                                                                    } else {
+                                                                                        archiveTarget = fileItem
+                                                                                    }
+                                                                                }
+                                                                            } else {
+                                                                                archiveTarget = fileItem
+                                                                            }
+                                                                        }
+
                                                                         // 音视频文件: 打开内置预览 (解析信息/缩略图/波形 + 播放)
                                                                         !pickerMode && !saveMode && MediaProbe.isSupported &&
                                                                             (category == FileCategory.VIDEO || category == FileCategory.AUDIO) ->
@@ -1203,6 +1240,8 @@ fun FileListScreen(
                                                                     }
                                                                 FileAction.OPEN_WITH ->
                                                                     onOpenWithChooser?.invoke(fileItem)
+                                                                FileAction.VIEW_ARCHIVE ->
+                                                                    archiveTarget = fileItem
                                                                 FileAction.SIGN_APK ->
                                                                     signTarget = fileItem
                                                                 FileAction.COPY ->

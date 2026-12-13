@@ -488,4 +488,35 @@
     <string name="license_desc_sqlite">嵌入式数据库引擎</string>
     <string name="license_name_dtool">DTool</string>
     <string name="license_desc_dtool">UI 与交互参考项目 (Copyright (c) 2026 HuidouApps)</string>
+    <string name="action_view_archive">查看压缩包</string>
+
+    <string name="archive_loading">正在读取压缩包…</string>
+    <string name="archive_open_error">无法打开压缩包</string>
+    <string name="archive_read_failed">无法读取压缩包: %1$s</string>
+    <string name="archive_summary">%1$s · %2$d 个文件 · %3$d 个文件夹 · %4$s</string>
+    <string name="archive_summary_no_format">%1$d 个文件 · %2$d 个文件夹 · %3$s</string>
+    <string name="archive_folder">文件夹</string>
+    <string name="archive_empty">压缩包内没有可显示的内容</string>
+    <string name="archive_up">返回上级目录</string>
+    <string name="archive_encrypted">加密</string>
+    <string name="archive_password_title">压缩包密码</string>
+    <string name="archive_password_label">密码</string>
+    <string name="archive_password_hint">该压缩包已加密，输入密码后重试；密码错误时会提示无法读取。</string>
+    <string name="archive_extract_all">解压全部</string>
+    <string name="archive_extract_here">解压当前目录</string>
+    <string name="archive_confirm">确定</string>
+    <string name="archive_cancel">取消</string>
+    <string name="archive_extract_title">解压到</string>
+    <string name="archive_extract_destination">目标目录</string>
+    <string name="archive_extract_destination_hint">目标目录已存在时会自动添加序号；目录内同名文件会被覆盖。</string>
+    <string name="archive_extracting">正在解压…</string>
+    <string name="archive_extracting_progress">%1$d / %2$d</string>
+    <string name="archive_extract_done">已解压 %1$d 项到 %2$s</string>
+    <string name="archive_extract_partial">已解压 %1$d 项，%2$d 个失败</string>
+    <string name="archive_extract_failed">解压失败: %1$s</string>
+    <string name="archive_entry_open_failed">无法打开该文件: %1$s</string>
+    <string name="archive_entry_extracted">已解压到 %1$s</string>
+    <string name="archive_open_with">用其他应用打开</string>
+    <string name="license_name_libarchive">libarchive</string>
+    <string name="license_desc_libarchive">压缩包读取与解压（zhanghai/libarchive-android）</string>
 </resources>

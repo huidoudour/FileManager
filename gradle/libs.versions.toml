@@ -21,6 +21,7 @@ acra = "5.14.2"
 apksig = "9.5.3"
 soraEditor = "0.23.6"
 shizuku = "13.1.5"
+libarchive = "1.1.7"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -55,6 +56,7 @@ apksig = { group = "com.android.tools.build", name = "apksig", version.ref = "ap
 sora-editor = { group = "io.github.Rosemoe.sora-editor", name = "editor", version.ref = "soraEditor" }
 shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
 shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
+libarchive = { group = "me.zhanghai.android.libarchive", name = "library", version.ref = "libarchive" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
