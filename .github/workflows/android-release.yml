@@ -236,6 +236,7 @@ jobs:
         with:
           name: release-apk-${{ steps.collect.outputs.version }}
           path: dist/*.apk
+          retention-days: 30
 
       - name: Create GitHub Release
         if: steps.precheck.outputs.skip != 'true'

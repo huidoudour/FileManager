@@ -52,3 +52,4 @@ jobs:
         with:
           name: debug-apk-pr-${{ github.event.pull_request.number }}
           path: build/app/outputs/apk/debug/*.apk
+          retention-days: 30

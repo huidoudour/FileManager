@@ -101,6 +101,7 @@ jobs:
         with:
           name: release-apk
           path: build/app/outputs/apk/release/*.apk
+          retention-days: 30
 
       # GitHub-hosted runners are thrown away after the job, but RUNNER_TEMP
       # survives between jobs on self-hosted runners; always wipe the keystore
